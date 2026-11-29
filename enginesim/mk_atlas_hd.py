@@ -5,7 +5,7 @@ usage: python mk_atlas_hd.py [--scale 2] [--sharp 0.8] [--preview]   then pack w
 import struct, sys, argparse, numpy as np
 from PIL import Image, ImageFilter
 from scipy import ndimage
-ap = argparse.ArgumentParser(); ap.add_argument('--scale', type=int, default=2); ap.add_argument('--sharp', type=float, default=0.8); ap.add_argument('--ibp', type=int, default=4); ap.add_argument('--out', default='tex/cirith_main_hd.dxt5'); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('--scale', type=int, default=2); ap.add_argument('--sharp', type=float, default=0.8); ap.add_argument('--ibp', type=int, default=4); ap.add_argument('--a2', default='tex/atlas2.png', help='sheet 2 source; if it is already scale*512 wide it is NOT upscaled'); ap.add_argument('--out', default='tex/cirith_main_hd.dxt5'); a = ap.parse_args()
 S = a.scale
 
 def upscale(img):
@@ -24,7 +24,7 @@ def upscale(img):
     out = np.dstack([np.clip(up, 0, 255), alpha]).astype(np.uint8)
     return Image.fromarray(out, 'RGBA')
 
-a0 = upscale(Image.open('tex/atlas1.png')); a1 = upscale(Image.open('tex/atlas2.png'))
+a0 = upscale(Image.open('tex/atlas1.png')); _a1 = Image.open(a.a2).convert('RGBA'); a1 = _a1 if _a1.size == (512 * S, 512 * S) else upscale(_a1)
 W = 512 * S; H = 1024 * S; g0 = 256 * S; gut = 16 * S
 atlas = Image.new('RGBA', (W, H), (0, 0, 0, 255)); atlas.paste(a0, (0, 0))
 last0 = a0.crop((0, a0.size[1] - 1, W, a0.size[1])); [atlas.paste(last0, (0, g0 + k)) for k in range(gut)]
