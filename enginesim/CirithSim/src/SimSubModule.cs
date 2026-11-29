@@ -76,10 +76,12 @@ namespace CirithSim
             L("army sizes: her side " + string.Join("/", nums) + " (" + nums.Sum() + "), enemy " + string.Join("/", numsE) + " (" + numsE.Sum() + ")");
             var ps = new List<BasicCharacterObject>[] { new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>() };
             var es = new List<BasicCharacterObject>[] { new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>() };
-            var parties = CustomBattleHelper.GetCustomBattleParties(player, player, enemy, culture, nums, ps, culture, numsE, es, true);
+            // CIRITH_AILEAD=1: her side gets its own AI general (commander_1) and she is only a sergeant inside it - she does not command either side
+            bool aiLead = Environment.GetEnvironmentVariable("CIRITH_AILEAD") == "1"; var myGeneral = aiLead ? (om.GetObject<BasicCharacterObject>("commander_1") ?? player) : player; L("player side general = " + myGeneral.StringId + " (player " + player.StringId + ", aiLead=" + aiLead + ")");
+            var parties = CustomBattleHelper.GetCustomBattleParties(player, myGeneral, enemy, culture, nums, ps, culture, numsE, es, true);
             string season = CustomBattleData.Seasons.Cast<object>().Select(s => s.ToString()).FirstOrDefault() ?? "Summer";
             L("season = " + season);
-            var data = CustomBattleHelper.PrepareBattleData(player, player, parties[0], parties[1], CustomBattlePlayerSide.Attacker, CustomBattlePlayerType.Commander,
+            var data = CustomBattleHelper.PrepareBattleData(player, myGeneral, parties[0], parties[1], CustomBattlePlayerSide.Attacker, aiLead ? CustomBattlePlayerType.Sergeant : CustomBattlePlayerType.Commander,
                 CustomBattleHelper.DefaultBattleGameTypeStringId, Environment.GetEnvironmentVariable("CIRITH_SCENE") ?? "battle_terrain_a", season, 12f,
                 new List<MissionSiegeWeapon>(), new List<MissionSiegeWeapon>(), new float[] { 1f, 1f }, 0, false, null);
             L("starting mission");
