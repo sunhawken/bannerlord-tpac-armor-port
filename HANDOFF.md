@@ -170,4 +170,5 @@ Not done: walk/run/sprint/charge clips are still the old hand-built ones.
 
 ## 2026-11-29 (night): jiggle spike hardening (VR and flat)
 Jiggle.cs (engine-sim repo, commit 1abb0d2): spike gate (>90 m/s^2 acceleration dropped) now also in flat mode; acceleration input low-passed (tau 25 ms); output slew limits (breast/glutes 3 m/s, ponytail direction 20 rad/s) so nothing pops between frames. Sim check: flat walk max per-frame step breast 0.27 cm, glute 0.24 cm, pony 4.8 deg; vrsim breast 0.56 cm, pony 1.5 deg, re-seat angle error 0.2 deg. Not verified in the user's game or on real VR hardware. Backup of the old file: Jiggle.cs.bak_before_spikefix (working copy only).
-Still open: walk/run/sprint/charge clips not refitted to the angled mesh; breast stretch with sword unequipped; MIRROR_HANDS=0 mode has swapped hands.
+Still open: walk/run/sprint/charge clips not refitted to the angled mesh; MIRROR_HANDS=0 mode has swapped hands.
+**Breast spike with sword unequipped: FIXED** (engine-sim ENGINE_FINDINGS.md): without a clip the engine keeps only entitial frames current, so Jiggle's re-seat landed l_finger0 ~15 cm off; Jiggle now rewrites all local frames from the entitial pose first. Check: transplant/stretch_unw.py (offline skin with engine bones from sim `brdbg2`/`brdbg3`), engine render. Not verified in the user's game.
