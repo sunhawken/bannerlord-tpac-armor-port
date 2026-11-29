@@ -6,7 +6,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 from glbio import Glb
 from pose import Rig
-ap = argparse.ArgumentParser(); ap.add_argument('--clip', default='idle_m'); ap.add_argument('--side', default='r'); ap.add_argument('--old', default=None); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument('--clip', default='idle_m'); ap.add_argument('--side', default='r'); ap.add_argument('--old', default=None); ap.add_argument('--only', default=None, help='restore only bones whose name contains this (e.g. hand): world ORIENTATION from the old clip, position kept on the new chain (zero offset)'); a = ap.parse_args()
 MD = os.path.join(HERE, '..', 'enginesim', 'CirithSim', 'module', 'ModuleData')
 gb = Glb(os.path.join(HERE, 'out_rig', 'cirith_armor_rigged.glb')); rb = Rig(gb); bn = [gb.j['nodes'][i]['name'] for i in rb.joints]; nb = len(bn)
 jidx = {n: k for k, n in enumerate(rb.joints)}; par = [jidx.get(rb.parent[j], -1) for j in rb.joints]
@@ -20,7 +20,7 @@ newp = os.path.join(MD, 'cirith_anim_%s.txt' % a.clip); oldp = a.old or newp + '
 head, n, tr, D = load(newp); OFF = loadoff(newp.replace('.txt', '_off.txt'), n)
 _, n2, _, Dold = load(oldp); Ooff = loadoff(oldp.replace('.txt', '_off.txt'), n2)
 assert n == n2
-chain = [b for b in range(nb) if bn[b].startswith(a.side + '_') and any(k in bn[b] for k in ('clavicle', 'upperarm', 'foretwist', 'hand'))]
+chain = [b for b in range(nb) if bn[b].startswith(a.side + '_') and any(k in bn[b] for k in ('clavicle', 'upperarm', 'foretwist', 'hand')) and (a.only is None or a.only in bn[b])]
 def fk(Dm, Om):
     W = [None] * nb; P = [None] * nb
     for b in range(nb):
@@ -31,7 +31,10 @@ for i in range(n):
     Wo, Po = fk(Dold[i], Ooff[i]); Wn, Pn = fk(D[i], OFF[i])
     for b in chain:   # parent first (joint order is parent-first)
         pw = Wn[par[b]] if par[b] >= 0 else Rroot; pp = Pn[par[b]] if par[b] >= 0 else Wroot[:3, 3]
-        D[i, b] = pw.T @ Wo[b]; OFF[i, b] = pw.T @ (Po[b] - pp) - T0[b]; Wn[b] = Wo[b]; Pn[b] = Po[b]
+        if a.only:   # orientation only: the bone stays where the new chain puts it (no offset), it just points the way the old clip did
+            D[i, b] = pw.T @ Wo[b]; OFF[i, b] = 0; Wn[b] = Wo[b]; Pn[b] = pp + pw @ T0[b]
+        else:
+            D[i, b] = pw.T @ Wo[b]; OFF[i, b] = pw.T @ (Po[b] - pp) - T0[b]; Wn[b] = Wo[b]; Pn[b] = Po[b]
     # bones that hang below the restored chain (spare finger0) keep their rest relation: nothing to do, the DLL/jiggle re-seats them
     moved.append(max(np.abs(OFF[i, b]).max() for b in chain))
 print('restored', [bn[b] for b in chain], 'in', newp, '; max |offset| among them %.1f cm' % (max(moved) * 100))
