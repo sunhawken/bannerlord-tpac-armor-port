@@ -171,3 +171,6 @@ cd enginesim; EDITED_TEXTURE=1 python mk_atlas.py ; cd ..; dotnet tool\bin\Relea
 # play it (boots straight into a battle as Cirith)
 cd enginesim; .\run_engine_sim.ps1 -Visible -Char cirith_w_main     # G: draw/sheathe sword, Ctrl+G: get it back, Ctrl+M: sprint
 ```
+
+### Arm-angle trap (2026-11-29)
+`dump_slots.py` rotates arm vertices ~19.2 deg (angle_arms) in the tpac only. Fits/overlays must use `armangle.install(gb, rb)` (fit_exact does by default) or they will not match what the engine draws. See engine-sim docs/ENGINE_FINDINGS.md.
