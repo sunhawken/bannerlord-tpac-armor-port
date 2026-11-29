@@ -55,3 +55,8 @@ for ln in open(MD + 'cirith_grip_edits.txt').read().split('\n'):
     tr_ = Rr[L['r_hand']].T @ M @ Rr[L['l_hand']] @ t
     lines.append(p[0] + ' ' + ' '.join(f'{x:.6f}' for x in tr_) + ' ' + ' '.join(f'{x:.6f}' for x in Brr.ravel()))
 open(MD + 'cirith_grip_edits_r.txt', 'w').write(chr(10).join(lines) + chr(10)); print('right-hand grips', len(lines))
+# the mirrored idle is re-aimed at the original pose (see fix_arms_idle_m.py): drop the stale backup and run it
+import subprocess
+_b = MD + 'cirith_anim_idle_m.txt.pre_arm_fix'
+if os.path.exists(_b): os.remove(_b)
+subprocess.run([sys.executable, 'fix_arms_idle_m.py'], check=False)

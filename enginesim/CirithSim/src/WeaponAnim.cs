@@ -23,7 +23,19 @@ namespace CirithSim
         public static string ItemId => CirithVR.Active ? ItemVr : Item;
         public static InputKey SprintKey = InputKey.M;      // sprint = Ctrl + M held (M is bound to nothing in the game's key list; Ctrl is no game key either). CIRITH_SPRINTKEY / CIRITH_SPRINTMOD=none|ctrl|shift|alt override
         public static string SprintMod = "ctrl";
-        static bool SprintDown() { if (SimCommands.ForceSprint) return true; try { bool m = SprintMod == "none" || (SprintMod == "ctrl" && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) || (SprintMod == "shift" && (Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift))) || (SprintMod == "alt" && (Input.IsKeyDown(InputKey.LeftAlt) || Input.IsKeyDown(InputKey.RightAlt))); return m && Input.IsKeyDown(SprintKey); } catch { return false; } }
+        // sprint = double-tap the forward key (whatever it is bound to) and keep holding it; releasing forward ends it. Ctrl+M (below) still works.
+        static bool fwdPrev, tapLatched; static long lastPressMs = -10000;
+        static bool DoubleTapSprint()
+        {
+            try
+            {
+                var m = Agent.Main; bool f = m != null && m.IsActive() && m.MovementInputVector.y > 0.5f; long now = Environment.TickCount;
+                if (f && !fwdPrev) { if (now - lastPressMs < 320) tapLatched = true; lastPressMs = now; }
+                if (!f) tapLatched = false; fwdPrev = f; return tapLatched && f;
+            }
+            catch { return false; }
+        }
+        static bool SprintDown() { if (SimCommands.ForceSprint) return true; try { if (DoubleTapSprint()) return true; bool m = SprintMod == "none" || (SprintMod == "ctrl" && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) || (SprintMod == "shift" && (Input.IsKeyDown(InputKey.LeftShift) || Input.IsKeyDown(InputKey.RightShift))) || (SprintMod == "alt" && (Input.IsKeyDown(InputKey.LeftAlt) || Input.IsKeyDown(InputKey.RightAlt))); return m && Input.IsKeyDown(SprintKey); } catch { return false; } }
         const float SpeedMult = 1.5f;
 
         class Clip
