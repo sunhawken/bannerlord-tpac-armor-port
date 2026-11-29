@@ -167,3 +167,7 @@ differed from the fit by up to 10-17 cm (offline direct geometry scan, geoscan2.
 ENGINE mesh (FIT_ANGLE=1 default; correspondence still found on the un-angled mesh). Idle refitted (max bone offset 25.9 -> 10.0 cm), mirrored with mirror_fit.py, installed as cirith_anim_idle(.txt,_off.txt) and _m.
 Direct scan of engine-faithful mesh vs mirrored original: right arm mean 0.67 cm, p95 1.6 cm. New debug: sim command `bones` + `bonesw` dumps the engine's bone frames (ingame_cmp.py: engine skeleton == offline FK, 0.00 cm).
 Not done: walk/run/sprint/charge clips are still the old hand-built ones.
+
+## 2026-11-29 (night): jiggle spike hardening (VR and flat)
+Jiggle.cs (engine-sim repo, commit 1abb0d2): spike gate (>90 m/s^2 acceleration dropped) now also in flat mode; acceleration input low-passed (tau 25 ms); output slew limits (breast/glutes 3 m/s, ponytail direction 20 rad/s) so nothing pops between frames. Sim check: flat walk max per-frame step breast 0.27 cm, glute 0.24 cm, pony 4.8 deg; vrsim breast 0.56 cm, pony 1.5 deg, re-seat angle error 0.2 deg. Not verified in the user's game or on real VR hardware. Backup of the old file: Jiggle.cs.bak_before_spikefix (working copy only).
+Still open: walk/run/sprint/charge clips not refitted to the angled mesh; breast stretch with sword unequipped; MIRROR_HANDS=0 mode has swapped hands.
