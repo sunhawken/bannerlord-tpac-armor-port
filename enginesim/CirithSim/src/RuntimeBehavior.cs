@@ -128,6 +128,11 @@ namespace CirithSim
             }
             catch (Exception e) { SimSubModule.L("gripmeasure err " + e.Message); measN++; }
         }
+        public static System.Collections.Generic.Dictionary<Agent, Jiggle> LateAgents;
+        public override void OnPreDisplayMissionTick(float dt)
+        {
+            try { if (!CirithVR.Active) return; LateAgents = jig; foreach (var kv in jig) { var a = kv.Key; if (a != null && a.IsActive() && a.AgentVisuals != null) kv.Value.Late(a); } } catch { }
+        }
         public override void OnMissionTick(float dt)
         {
             life += dt; if (SimSubModule.Harness && Environment.GetEnvironmentVariable("CIRITH_RUNTIME") == "1" && Environment.GetEnvironmentVariable("CIRITH_LIVE") != "1" && life > (Environment.GetEnvironmentVariable("CIRITH_ATTACKTEST") == "1" ? 40f : Environment.GetEnvironmentVariable("CIRITH_VOICETEST") == "1" ? 25f : 20f)) { SimSubModule.L("runtime test: done (jiggle agents tracked: " + jig.Count + ", main=" + (Agent.Main != null) + ")"); TaleWorlds.Engine.Utilities.ExitProcess(0); }

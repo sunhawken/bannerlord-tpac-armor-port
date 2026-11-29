@@ -123,6 +123,8 @@ namespace CirithSim
                         Out(id, true, "froze " + n + " enemy(ies) (target dummies)"); break;
                     }
                 case "heal": me.Health = me.HealthLimit; Out(id, true, "hp " + me.Health); break;
+                case "vrsim": CirithVR.Sim = a.Length == 0 || a[0] != "off"; Out(id, true, "vrsim=" + CirithVR.Sim + " vrActive=" + CirithVR.Active); break;
+                case "vrjig": { Jiggle jg = null; if (me != null && CirithRuntimeBehavior.LateAgents != null) CirithRuntimeBehavior.LateAgents.TryGetValue(me, out jg); Out(id, jg != null && jg.LastPost >= 0, jg == null ? "no jiggle/late data (VR inactive?) vrActive=" + CirithVR.Active : "breastBoneToChest pre-fix=" + jg.LastPre.ToString("0.000") + "m post-fix=" + jg.LastPost.ToString("0.000") + "m vrsim=" + CirithVR.Sim); break; }
                 case "hp": { var en = Enemies(me).OrderBy(x => (x.Position - me.Position).LengthSquared).FirstOrDefault(); Out(id, true, en == null ? "no enemy" : en.Name + " hp=" + en.Health.ToString("0") + "/" + en.HealthLimit.ToString("0")); break; }
                 case "reload": CirithRuntimeHooks.ReloadData(); Out(id, true, "data reloaded (grips, voice)"); break;
                 default: Out(id, false, "unknown command " + cmd); break;

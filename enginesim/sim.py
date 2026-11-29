@@ -100,6 +100,7 @@ def cmd_status(a):
 
 
 def cmd_up(a):
+    if getattr(a, 'vr', False): os.environ['CIRITH_VR'] = '1'
     if pids() and ready(): emit({'ok': True, 'note': 'already up', 'pid': pids()[0]})
     if pids(): subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(2)
     t0 = time.time()
@@ -201,7 +202,18 @@ def suite_give(s):
     return [('Ctrl+G equivalent puts the sword in her hand', 'cirith_sword' in st.get('wield', ''), r[-1]['text'])]
 
 
-SUITES = {'smoke': suite_smoke, 'sprint': suite_sprint, 'voice': suite_voice, 'jump': suite_jump, 'attacks': suite_attacks, 'hit': suite_hit, 'give': suite_give}
+def suite_vr(s):
+    prep(s); s.run('vrsim off; wait 1.0'); base = s.run('vrjig')[-1]['text']
+    s.run('vrsim on; wait 1.0'); r = s.run('vrjig')[-1]['text']
+    import re as _re
+    def nums(t): m = _re.search(r'pre-fix=([\d.]+)m post-fix=([\d.]+)m', t); return (float(m.group(1)), float(m.group(2))) if m else None
+    b, v = nums(base), nums(r); s.run('vrsim off')
+    if not b or not v: return [('VR jiggle data available (VR mode on: sim up --vr, or BannerlordVR loaded)', False, base + ' | ' + r)]
+    return [('hand/finger pose by the VR mod WOULD pull the breast bone away (control)', abs(v[0] - b[1]) > 0.15, 'pre-fix %.3f m vs rest %.3f m' % (v[0], b[1])),
+            ('late re-seat keeps the breast bone on the chest (within 2 cm of rest)', abs(v[1] - b[1]) < 0.02, 'post-fix %.3f m vs rest %.3f m' % (v[1], b[1]))]
+
+
+SUITES = {'vr': suite_vr, 'smoke': suite_smoke, 'sprint': suite_sprint, 'voice': suite_voice, 'jump': suite_jump, 'attacks': suite_attacks, 'hit': suite_hit, 'give': suite_give}
 
 
 def cmd_test(a):
@@ -228,7 +240,7 @@ def cmd_test(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sp = ap.add_subparsers(dest='c', required=True)
     sp.add_parser('status').set_defaults(f=cmd_status)
-    u = sp.add_parser('up'); u.add_argument('--char', default='cirith_w_main'); u.add_argument('--modules'); u.set_defaults(f=cmd_up)
+    u = sp.add_parser('up'); u.add_argument('--char', default='cirith_w_main'); u.add_argument('--modules'); u.add_argument('--vr', action='store_true', help='VR mode without a headset (CIRITH_VR=1); with --modules ...*BannerlordVR*... the real mod is loaded too'); u.set_defaults(f=cmd_up)
     sp.add_parser('down').set_defaults(f=cmd_down)
     r = sp.add_parser('run'); r.add_argument('script'); r.add_argument('--timeout', type=int, default=25); r.set_defaults(f=cmd_run)
     t = sp.add_parser('test'); t.add_argument('suite'); t.add_argument('--keep', action='store_true'); t.set_defaults(f=cmd_test)

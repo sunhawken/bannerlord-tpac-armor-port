@@ -8,6 +8,7 @@ namespace CirithSim
     public static class CirithVR
     {
         static int state = -1;
+        public static bool Sim;   // test only (sim command 'vrsim'): pretend BannerlordVR moves the hands and curls the finger bones after our tick
         public static bool Active
         {
             get

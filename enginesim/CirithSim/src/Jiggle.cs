@@ -14,7 +14,7 @@ namespace CirithSim
     public class Jiggle
     {
         Skeleton sk; bool ok; int iChest, iPelv, iHead, iBr, iGl, iGr, iPon; MatrixFrame rChest, rPelv, rHead, rBr, rGl, rGr, rPon; Vec3 pivot;
-        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om; float gain = 1f; int n, tries, dbg;
+        readonly System.Collections.Generic.Dictionary<int, MatrixFrame> targets = new System.Collections.Generic.Dictionary<int, MatrixFrame>(); int lateFix; Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om; float gain = 1f; int n, tries, dbg;
         static Vec3 Dir(Vec3 v) { v.Normalize(); return v; }
         static Vec3 ToLoc(MatrixFrame f, Vec3 v) { var d = v - f.origin; return new Vec3(Vec3.DotProduct(d, f.rotation.s), Vec3.DotProduct(d, f.rotation.f), Vec3.DotProduct(d, f.rotation.u)); }
         static Vec3 ToPar(MatrixFrame f, Vec3 v) { return f.origin + f.rotation.s * v.x + f.rotation.f * v.y + f.rotation.u * v.z; }
@@ -47,6 +47,27 @@ namespace CirithSim
             SimSubModule.L($"jiggle init: bones chest={iChest} pelvis={iPelv} head={iHead} breast={iBr} glutes={iGl},{iGr} pony={iPon}; pivot={pivot}; gain={gain}; headRest={rHead.origin}; ponRest={rPon.origin}; brRest={rBr.origin}");
             return true;
         }
+        // BannerlordVR drives the hands (and curls/poses the finger0 bones) AFTER our tick; the breast and ponytail bones are children of the hands, so they would follow the hand/finger pose and shoot out of the body.
+        // Called late in the frame (OnPreDisplayMissionTick): re-seat the spare bones on their body targets using the parents' CURRENT frames.
+        public float LastPre = -1, LastPost = -1;
+        float BrDist() { return (sk.GetBoneEntitialFrame((sbyte)iBr).origin - sk.GetBoneEntitialFrame((sbyte)iChest).origin).Length; }
+        public void Late(Agent me)
+        {
+            if (!ok || sk == null || targets.Count == 0 || !CirithVR.Active) return;
+            try
+            {
+                if (CirithVR.Sim)
+                {   // sim of BannerlordVR: after our tick it moves the hands to the controllers and curls the finger0 bones
+                    foreach (var kv in targets) { sbyte par = sk.GetParentBoneIndex((sbyte)kv.Key); sbyte gp = sk.GetParentBoneIndex(par); var hand = sk.GetBoneEntitialFrame(par); var gpe = sk.GetBoneEntitialFrame(gp);
+                        hand.origin += new Vec3(0.35f, 0.5f, 0.25f); hand.rotation.RotateAboutForward(0.9f); sk.SetBoneLocalFrame(par, gpe.TransformToLocal(hand)); }
+                    sk.UpdateEntitialFramesFromLocalFrames();
+                }
+                float pre = BrDist(); 
+                foreach (var kv in targets) { sbyte par = sk.GetParentBoneIndex((sbyte)kv.Key); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)kv.Key, pe.TransformToLocal(kv.Value)); }
+                sk.UpdateEntitialFramesFromLocalFrames(); LastPre = pre; LastPost = BrDist(); if (lateFix++ == 0) SimSubModule.L("jiggle: VR late re-seat active");
+            }
+            catch (Exception e) { if (lateFix >= 0) { lateFix = -1; SimSubModule.L("jiggle late err " + e.Message); } }
+        }
         public void Update(Agent me, float dt)
         {
             if (!ok) { if (tries++ > 3) return; ok = Init(me); if (!ok) return; }
@@ -77,7 +98,7 @@ namespace CirithSim
             int ns = Math.Max(1, (int)Math.Ceiling(dt / 0.004f)); float h = dt / ns;
             for (int i = 0; i < ns; i++) { var al = Vec3.CrossProduct(u, geff) * (1f / Leff); om += al * h - om * (2 * zeta * wn * h); u += Vec3.CrossProduct(om, u) * h; u.Normalize(); om -= u * Vec3.DotProduct(om, u); }
             // write the spare bones
-            void Put(int bone, MatrixFrame anim) { sbyte par = sk.GetParentBoneIndex((sbyte)bone); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)bone, pe.TransformToLocal(anim)); }
+            void Put(int bone, MatrixFrame anim) { targets[bone] = anim; sbyte par = sk.GetParentBoneIndex((sbyte)bone); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)bone, pe.TransformToLocal(anim)); }
             var Lbr = new MatrixFrame(Mat3.Identity, xBr); Put(iBr, aChest.TransformToParent(Lbr.TransformToParent(rChest.TransformToLocal(rBr))));
             var Lgl = new MatrixFrame(Mat3.Identity, xGl); Put(iGl, aPelv.TransformToParent(Lgl.TransformToParent(rPelv.TransformToLocal(rGl))));
             var Lgr = new MatrixFrame(Mat3.Identity, xGr); Put(iGr, aPelv.TransformToParent(Lgr.TransformToParent(rPelv.TransformToLocal(rGr))));
