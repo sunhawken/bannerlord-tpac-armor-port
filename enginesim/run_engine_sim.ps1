@@ -19,7 +19,8 @@ if (Get-Process Bannerlord -ErrorAction SilentlyContinue | Where-Object { -not $
 New-Item -ItemType Directory -Force (Join-Path $mod 'bin\Win64_Shipping_Client'), (Join-Path $mod 'ModuleData') | Out-Null
 Copy-Item (Join-Path $here 'CirithSim\module\SubModule.xml') $mod -Force
 Copy-Item (Join-Path $here 'CirithSim\module\ModuleData\*') (Join-Path $mod 'ModuleData') -Recurse -Force
-Copy-Item (Join-Path $here 'CirithSim\bin\CirithSim.dll') (Join-Path $mod 'bin\Win64_Shipping_Client') -Force
+$srcDll = Join-Path $here 'CirithSim\bin\CirithSim.dll'; $dstDll = Join-Path $mod 'bin\Win64_Shipping_Client\CirithSim.dll'
+if (-not (Test-Path $dstDll) -or (Get-FileHash $srcDll).Hash -ne (Get-FileHash $dstDll).Hash) { Copy-Item $srcDll (Join-Path $mod 'bin\Win64_Shipping_Client') -Force }   # skip when identical (a dead process can keep the old DLL locked)
 if (Test-Path (Join-Path $here 'CirithSim\module\AssetPackages')) { New-Item -ItemType Directory -Force (Join-Path $mod 'AssetPackages') | Out-Null; Copy-Item (Join-Path $here 'CirithSim\module\AssetPackages\*') (Join-Path $mod 'AssetPackages') -Force }
 Remove-Item (Join-Path $mod 'shot.png') -Force -ErrorAction SilentlyContinue; $log = Join-Path $mod 'cirithsim.log'; if (Test-Path $log) { Remove-Item $log -Force }
 

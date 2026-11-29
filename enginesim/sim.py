@@ -35,7 +35,12 @@ def emit(obj, code=0):
 
 def pids():
     r = subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Bannerlord.exe', '/FO', 'CSV', '/NH'], capture_output=True, text=True)
-    return [int(l.split('","')[1]) for l in r.stdout.splitlines() if l.startswith('"Bannerlord.exe')]
+    ids = [int(l.split('","')[1]) for l in r.stdout.splitlines() if l.startswith('"Bannerlord.exe')]
+    if not ids: return ids
+    # a process that already exited can stay listed while some handle to it is open: keep only the ones that are really alive
+    q = subprocess.run(['powershell', '-NoProfile', '-Command', "Get-Process Bannerlord -ErrorAction SilentlyContinue | Where-Object { -not $_.HasExited } | ForEach-Object { $_.Id }"], capture_output=True, text=True)
+    alive = {int(x) for x in q.stdout.split() if x.strip().isdigit()}
+    return [i for i in ids if i in alive]
 
 
 def ps(cmd, timeout=900):

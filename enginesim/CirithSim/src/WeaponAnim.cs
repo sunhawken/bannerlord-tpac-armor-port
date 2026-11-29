@@ -40,7 +40,7 @@ namespace CirithSim
 
         class Clip
         {
-            public string Name; public int N, NB; public float NatSpeed; public float[] Dz; public float[][] R;
+            public string Name; public int N, NB; public float NatSpeed; public float[] Dz; public float[][] R; public float[][] Off;   // Off = optional per-bone local offsets (metres) from cirith_anim_<name>_off.txt
             public static Clip Load(string name)
             {
                 var f = Path.Combine(Path.GetDirectoryName(SimSubModule.LogPath), "ModuleData", "cirith_anim_" + name + ".txt");
@@ -48,6 +48,8 @@ namespace CirithSim
                 var c = new Clip { Name = name, N = int.Parse(h[1]), NB = int.Parse(h[2]), NatSpeed = P(h[4]) };
                 c.Dz = new float[c.N]; c.R = new float[c.N][];
                 for (int i = 0; i < c.N; i++) { var p = L[i + 1].Split(' '); c.Dz[i] = P(p[0]); c.R[i] = new float[c.NB * 9]; for (int k = 0; k < c.NB * 9; k++) c.R[i][k] = P(p[3 + k]); }
+                var fo = Path.Combine(Path.GetDirectoryName(SimSubModule.LogPath), "ModuleData", "cirith_anim_" + name + "_off.txt");
+                if (File.Exists(fo)) { var O = File.ReadAllLines(fo); if (O.Length >= c.N) { c.Off = new float[c.N][]; for (int i = 0; i < c.N; i++) { var p = O[i].Split(' '); c.Off[i] = new float[c.NB * 3]; for (int k = 0; k < c.NB * 3 && k < p.Length; k++) c.Off[i][k] = P(p[k]); } } }
                 return c;
             }
         }
@@ -367,9 +369,10 @@ namespace CirithSim
                 if (havePrev && xf < 1f) { var q = prevPose; s = Vec3.Lerp(new Vec3(q[o + 0], q[o + 3], q[o + 6]), s, xf); f = Vec3.Lerp(new Vec3(q[o + 1], q[o + 4], q[o + 7]), f, xf); u = Vec3.Lerp(new Vec3(q[o + 2], q[o + 5], q[o + 8]), u, xf); }
                 var m = new Mat3(cur.rotation.s * (1 - weight) + s * weight, cur.rotation.f * (1 - weight) + f * weight, cur.rotation.u * (1 - weight) + u * weight); m.Orthonormalize();   // weight = fade with the engine's own pose
                 lastPose[o + 0] = m.s.x; lastPose[o + 3] = m.s.y; lastPose[o + 6] = m.s.z; lastPose[o + 1] = m.f.x; lastPose[o + 4] = m.f.y; lastPose[o + 7] = m.f.z; lastPose[o + 2] = m.u.x; lastPose[o + 5] = m.u.y; lastPose[o + 8] = m.u.z;
-                var org = cur.origin; if (i == 0) org.z += clip.Dz[fr] * weight;
+                var org = cur.origin; if (i == 0) org.z += clip.Dz[fr] * weight; if (clip.Off != null) org += new Vec3(clip.Off[fr][i * 3], clip.Off[fr][i * 3 + 1], clip.Off[fr][i * 3 + 2]) * weight;
                 loc[i] = new MatrixFrame(m, org);
             }
+            if (Environment.GetEnvironmentVariable("CIRITH_OFFLOG") == "1" && dbgN++ % 600 == 0) { var sb = new System.Text.StringBuilder("OFFLOG fr=" + fr + " "); foreach (int bi in new[] { 0, 14, 15, 16, 17, 19, 21, 22, 24, 26 }) { var cc = ent[bi]; var pp = sk.GetParentBoneIndex((sbyte)bi); var cl = pp >= 0 ? ent[pp].TransformToLocal(cc) : cc; sb.Append(bi + ":cur=" + V(cl.origin) + (clip.Off != null ? " off=" + V(new Vec3(clip.Off[fr][bi * 3], clip.Off[fr][bi * 3 + 1], clip.Off[fr][bi * 3 + 2])) : "") + " | "); } SimSubModule.L(sb.ToString()); }
             lastPoseValid = true;
             for (int i = 0; i < n; i++) sk.SetBoneLocalFrame((sbyte)i, loc[i]);
             sk.UpdateEntitialFramesFromLocalFrames();

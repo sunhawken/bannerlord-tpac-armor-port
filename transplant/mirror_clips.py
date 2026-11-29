@@ -58,5 +58,7 @@ open(MD + 'cirith_grip_edits_r.txt', 'w').write(chr(10).join(lines) + chr(10)); 
 # the mirrored idle is re-aimed at the original pose (see fix_arms_idle_m.py): drop the stale backup and run it
 import subprocess
 _b = MD + 'cirith_anim_idle_m.txt.pre_arm_fix'
-if os.path.exists(_b): os.remove(_b)
-subprocess.run([sys.executable, 'fix_arms_idle_m.py'], check=False)
+if os.path.exists(MD + 'cirith_anim_idle_m_off.txt'): print('idle_m is the exact fit (fit_exact.py + mirror_fit.py): keeping it')
+else:
+    if os.path.exists(_b): os.remove(_b)
+    subprocess.run([sys.executable, 'fix_arms_idle_m.py'], check=False)
