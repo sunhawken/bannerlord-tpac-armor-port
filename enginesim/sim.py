@@ -139,6 +139,58 @@ def cmd_vr(a):
     emit({'ok': True, 'sheet': sp, 'sheet_layout': 'rows: normal / VR-pose unfixed / VR-pose fixed; columns: body, chest', 'shots': shots, 'numbers': nums})
 
 
+HAIR_REC = 'stop; wait 1.0; sprint; move forward 1.6; wait 1.7; sprint off; stop; wait 1.2; move left 0.5; wait 0.6; move right 0.5; wait 0.7; jump; wait 1.4; move back 0.7; wait 0.9; attack right 0.5; wait 0.8; attack left 0.5; wait 0.8; stop; wait 1.0'
+
+
+def hair_graph(csvp, pngp, title):
+    from PIL import Image, ImageDraw
+    rows = [l.split(',') for l in open(csvp).read().splitlines()[1:] if l.count(',') == 3]
+    t = [float(r[0]) for r in rows]; cols = [('ponytail angle (deg)', 1, (230, 230, 230)), ('breast offset (cm)', 2, (255, 150, 120)), ('glute offset (cm)', 3, (120, 200, 255))]
+    W, H = 1100, 640; im = Image.new('RGB', (W, H), (24, 26, 30)); d = ImageDraw.Draw(im); d.text((20, 8), title, fill=(255, 255, 255))
+    stats = {}
+    for k, (name, c, col) in enumerate(cols):
+        v = [float(r[c]) for r in rows]; y0 = 40 + k * 195; h = 170; mx = max(max(v), 1e-6)
+        d.rectangle((60, y0, W - 20, y0 + h), outline=(70, 74, 82)); d.text((66, y0 + 2), '%s  max %.1f' % (name, max(v)), fill=col)
+        pts = [(60 + (W - 80) * (t[i] - t[0]) / max(t[-1] - t[0], 1e-6), y0 + h - h * v[i] / mx) for i in range(len(v))]
+        if len(pts) > 1: d.line(pts, fill=col, width=2)
+        stats[name] = {'min': round(min(v), 2), 'max': round(max(v), 2), 'mean': round(sum(v) / len(v), 2), 'samples': len(v)}
+    im.save(pngp); return stats
+
+
+HAIR_SEQ = [  # (engine script, frames to shoot after it, seconds between frames)
+    ('stop', 6, 0.12), ('sprint; move forward 1.6', 8, 0.18), ('sprint off; stop', 8, 0.15), ('move left 0.7', 5, 0.14), ('move right 0.7', 5, 0.14),
+    ('jump', 8, 0.1), ('move back 0.8', 5, 0.14), ('attack right 0.5', 6, 0.1), ('attack left 0.5', 6, 0.1), ('stop', 10, 0.16)]
+
+
+def cmd_hair(a):
+    """Hair stress test: boots if needed (mode of the running sim is kept; --vr to boot VR mode), runs a movement stress sequence (idle, sprint, stop, strafes, jump, back-step, swings) with the camera behind her, saves frames and a GIF to out/gifs/hair_<mode>.gif and checks the log for numeric blow-ups."""
+    if not (pids() and ready()):
+        try: cmd_up(argparse.Namespace(char='cirith_w_main', modules=None, vr=a.vr, remember=False))
+        except SystemExit: pass
+    if not ready(): emit({'ok': False, 'error': 'sim failed to boot'}, 2)
+    from PIL import Image
+    s = Sim(); mode = 'vr' if mode_load().get('vr') else 'normal'; d = os.path.join(HERE, 'out', 'gifs', 'frames_' + mode); os.makedirs(d, exist_ok=True)
+    nb = len(open(LOG, encoding='utf-8', errors='ignore').read().split('numeric blow-up')) - 1
+    s.run('script on; wield; heal; stop; wait 1.0'); csvp = os.path.join(HERE, 'out', 'gifs', 'hair_%s.csv' % mode)
+    s.run('jigrec start'); s.run(HAIR_REC, 60); s.run('jigrec stop ' + csvp)
+    stats = hair_graph(csvp, os.path.join(HERE, 'out', 'gifs', 'hair_%s_graph.png' % mode), 'hair + jiggle per tick, %s mode (no screenshots during the run)' % mode)
+    s.run('cam %s; wait 1.0' % a.cam); frames = []
+    for cmd, n, gap in HAIR_SEQ:
+        s.run(cmd)
+        for i in range(n):
+            r = s.run('wait %s; shot hf_%s_%03d' % (gap, mode, len(frames))); f = r[-1].get('file')
+            if f and os.path.exists(f): frames.append(f)
+    s.run('stop; sprint off')
+    ims = []
+    for f in frames:
+        im = Image.open(f).convert('RGB'); w, h = im.size; box = (int(w * .3), int(h * .02), int(w * .7), int(h * .62)); ims.append(im.crop(box).resize((340, 390)))
+    gp = os.path.join(HERE, 'out', 'gifs', 'hair_%s.gif' % mode)
+    if ims: ims = [i.convert('P', palette=Image.ADAPTIVE, colors=64) for i in ims]; ims[0].save(gp, save_all=True, append_images=ims[1:], duration=110, loop=0, optimize=True)
+    strip = Image.new('RGB', (340 * 6, 390 * 2)); [strip.paste(ims[min(i * len(ims) // 12, len(ims) - 1)].convert('RGB'), ((i % 6) * 340, (i // 6) * 390)) for i in range(12)]; strip.save(gp.replace('.gif', '_strip.png'))
+    nb2 = len(open(LOG, encoding='utf-8', errors='ignore').read().split('numeric blow-up')) - 1
+    emit({'ok': bool(ims) and nb2 == nb, 'mode': mode, 'frames': len(ims), 'gif': gp, 'gif_mb': round(os.path.getsize(gp) / 1e6, 2) if ims else 0, 'numeric_blowups': nb2 - nb, 'graph': os.path.join(HERE, 'out', 'gifs', 'hair_%s_graph.png' % mode), 'stats': stats})
+
+
 def cmd_down(a):
     subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(1)
     emit({'ok': not pids()})
@@ -289,6 +341,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sp = ap.add_subparsers(dest='c', required=True)
     sp.add_parser('status').set_defaults(f=cmd_status)
     u = sp.add_parser('up'); u.add_argument('--char', default='cirith_w_main'); u.add_argument('--modules'); u.set_defaults(remember=False); u.add_argument('--vr', action='store_true', help='VR mode without a headset (CIRITH_VR=1); with --modules ...*BannerlordVR*... the real mod is loaded too'); u.set_defaults(f=cmd_up)
+    h = sp.add_parser('hair'); h.add_argument('--vr', action='store_true'); h.add_argument('--cam', default='255 0.05 1.7 1.5'); h.set_defaults(f=cmd_hair)
     sp.add_parser('down').set_defaults(f=cmd_down)
     r = sp.add_parser('vr').set_defaults(f=cmd_vr)
     r = sp.add_parser('run'); r.add_argument('script'); r.add_argument('--timeout', type=int, default=25); r.set_defaults(f=cmd_run)

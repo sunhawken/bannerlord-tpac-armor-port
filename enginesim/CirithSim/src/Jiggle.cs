@@ -14,7 +14,7 @@ namespace CirithSim
     public class Jiggle
     {
         Skeleton sk; bool ok; int iChest, iPelv, iHead, iBr, iGl, iGr, iPon; MatrixFrame rChest, rPelv, rHead, rBr, rGl, rGr, rPon; Vec3 pivot;
-        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om; float gain = 1f; int n, tries, dbg;
+        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om, u2, w2; public static System.Text.StringBuilder Rec; float tHair; static float hairFlow = -1f; float gain = 1f; int n, tries, dbg;
         static Vec3 Dir(Vec3 v) { v.Normalize(); return v; }
         static Vec3 ToLoc(MatrixFrame f, Vec3 v) { var d = v - f.origin; return new Vec3(Vec3.DotProduct(d, f.rotation.s), Vec3.DotProduct(d, f.rotation.f), Vec3.DotProduct(d, f.rotation.u)); }
         static Vec3 ToPar(MatrixFrame f, Vec3 v) { return f.origin + f.rotation.s * v.x + f.rotation.f * v.y + f.rotation.u * v.z; }
@@ -103,7 +103,7 @@ namespace CirithSim
             Vec3 cA = Vec3.Zero, pA = Vec3.Zero, hA = Vec3.Zero;
             if (have && (rawDt > 0.1f || (cw - cW).Length > 0.6f || (pw - pW).Length > 0.6f || (hw - hW).Length > 0.6f)) { cV = (cw - cW) / rawDt; pV = (pw - pW) / rawDt; hV = (hw - hW) / rawDt; }   // frame hitch (screenshot): re-sync velocity, no acceleration
             else if (have) { float k = 1f - (float)Math.Exp(-dt / 0.07f); var cv = Vec3.Lerp(cV, (cw - cW) / rawDt, k); var pv = Vec3.Lerp(pV, (pw - pW) / rawDt, k); var hv = Vec3.Lerp(hV, (hw - hW) / rawDt, k); cA = (cv - cV) / dt; pA = (pv - pV) / dt; hA = (hv - hV) / dt; cV = cv; pV = pv; hV = hv; }
-            else { cV = pV = hV = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); om = Vec3.Zero; have = true; }
+            else { cV = pV = hV = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); om = Vec3.Zero; u2 = u; w2 = Vec3.Zero; have = true; }
             cW = cw; pW = pw; hW = hw;
             bool vr = CirithVR.Active; if (vr && !patched) PatchSkeleton(); if (vr && !all.Contains(this)) all.Add(this); float lim = 25f;            // same strength as the normal game in VR
             if (vr && (cA.Length > 90f || pA.Length > 90f || hA.Length > 90f)) { cA = pA = hA = Vec3.Zero; spikes++; }   // VR spike gate: a single-frame tracking snap / recentre is not motion - drop it, keep the springs calm (real swings stay under ~60 m/s^2)
@@ -116,21 +116,32 @@ namespace CirithSim
             Spring(ref xGl, ref vGl, pAl, 4.5f * 6.2832f, 0.14f, gain * 0.9f, lm, dt);
             Spring(ref xGr, ref vGr, pAl, 4.8f * 6.2832f, 0.14f, gain * 0.9f, lm, dt);
             // ponytail pendulum in world space (hangs down, slightly back like the baked pose)
+            // "water-like" flowing hair: slower, floatier pendulum with low damping (long swings), trailing drag against the body's own velocity, a slow idle drift, and a second lagging stage that overshoots like a hair wave. CIRITH_HAIR scales it (0 = old stiff pendulum).
+            if (hairFlow < 0) { var hf = Environment.GetEnvironmentVariable("CIRITH_HAIR"); hairFlow = string.IsNullOrEmpty(hf) ? 1f : F(hf); }
+            float fl = hairFlow; tHair += dt;
             var fh = DirPar(gr, new Vec3(0, 1, 0)); fh.z = 0; fh.Normalize();
-            var geff = new Vec3(0, 0, -9.81f) - hA - fh * (9.81f * 0.12f); float Leff = 0.5f, zeta = 0.3f; float wn = (float)Math.Sqrt(9.81f / Leff);
+            var drift = DirPar(gr, new Vec3((float)Math.Sin(tHair * 0.9f), (float)Math.Sin(tHair * 0.63f + 1.7f), 0)) * (0.12f * fl);   // slow underwater-like drift
+            var drag = hV * (-1.6f * fl); if (drag.Length > 14f) drag *= 14f / drag.Length;                                            // hair trails behind movement
+            var geff = new Vec3(0, 0, -9.81f) * (1f - 0.35f * fl) - hA * (1f + 0.3f * fl) - fh * (9.81f * 0.12f) + drag + drift;       // lighter "buoyant" gravity
+            float Leff = 0.5f + 0.2f * fl, zeta = 0.3f - 0.1f * fl; float wn = (float)Math.Sqrt(9.81f / Leff);
             int ns = Math.Max(1, (int)Math.Ceiling(dt / 0.004f)); float h = dt / ns;
-            for (int i = 0; i < ns; i++) { var al = Vec3.CrossProduct(u, geff) * (1f / Leff); om += al * h - om * (2 * zeta * wn * h); u += Vec3.CrossProduct(om, u) * h; u.Normalize(); om -= u * Vec3.DotProduct(om, u); }
+            if (u2.Length < 0.5f) { u2 = u; w2 = Vec3.Zero; }
+            float k2 = 55f, c2 = 2f * (float)Math.Sqrt(k2) * (0.55f - 0.2f * fl);
+            for (int i = 0; i < ns; i++) { var al = Vec3.CrossProduct(u, geff) * (1f / Leff); om += al * h - om * (2 * zeta * wn * h); u += Vec3.CrossProduct(om, u) * h; u.Normalize(); om -= u * Vec3.DotProduct(om, u);
+                if (fl > 0) { w2 += ((u - u2) * k2 - w2 * c2) * h; u2 += w2 * h; u2.Normalize(); w2 -= u2 * Vec3.DotProduct(w2, u2); } }
+            var uOut = fl > 0 ? Dir(u * (1f - 0.6f * Math.Min(fl, 1f)) + u2 * (0.6f * Math.Min(fl, 1f))) : u;
             // write the spare bones
             void Put(int bone, int refBone, MatrixFrame refF, MatrixFrame anim) { rel[bone] = new System.Collections.Generic.KeyValuePair<int, MatrixFrame>(refBone, refF.TransformToLocal(anim)); sbyte par = sk.GetParentBoneIndex((sbyte)bone); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)bone, pe.TransformToLocal(anim)); }
             var Lbr = new MatrixFrame(Mat3.Identity, xBr); Put(iBr, iChest, aChest, aChest.TransformToParent(Lbr.TransformToParent(rChest.TransformToLocal(rBr))));
             var Lgl = new MatrixFrame(Mat3.Identity, xGl); Put(iGl, iPelv, aPelv, aPelv.TransformToParent(Lgl.TransformToParent(rPelv.TransformToLocal(rGl))));
             var Lgr = new MatrixFrame(Mat3.Identity, xGr); Put(iGr, iPelv, aPelv, aPelv.TransformToParent(Lgr.TransformToParent(rPelv.TransformToLocal(rGr))));
-            var r0L = DirLoc(rHead.rotation, Dir(new Vec3(0, -0.12f, -1f))); var uL = DirLoc(aHead.rotation, DirLoc(gr, u));
-            var ax = Vec3.CrossProduct(r0L, uL); float sn = ax.Length, cs = Vec3.DotProduct(r0L, uL); float ang = (float)Math.Atan2(sn, cs); ang = Math.Min(ang, 0.8f);
+            var r0L = DirLoc(rHead.rotation, Dir(new Vec3(0, -0.12f, -1f))); var uL = DirLoc(aHead.rotation, DirLoc(gr, uOut));
+            var ax = Vec3.CrossProduct(r0L, uL); float sn = ax.Length, cs = Vec3.DotProduct(r0L, uL); float ang = (float)Math.Atan2(sn, cs); ang = Math.Min(ang, vr ? 0.8f : 1.05f);
             MatrixFrame Lp = sn > 1e-5f ? Rod(ax, ang, pLoc) : MatrixFrame.Identity;
             Put(iPon, iHead, aHead, aHead.TransformToParent(Lp.TransformToParent(rHead.TransformToLocal(rPon))));
             if (float.IsNaN(xBr.x + xGl.x + xGr.x + vBr.x + vGl.x + vGr.x + om.x + u.x) || float.IsInfinity(xBr.x + xGl.x + xGr.x)) { xBr = vBr = xGl = vGl = xGr = vGr = Vec3.Zero; om = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); SimSubModule.L("jiggle: reset after a numeric blow-up"); }
             sk.UpdateEntitialFramesFromLocalFrames();
+            if (Rec != null) Rec.Append(tHair.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((ang * 57.3f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xBr.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xGl.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
             if (Environment.GetEnvironmentVariable("CIRITH_JIGLOG") == "2" && cV.Length > 0.3f && dbg++ < 80) SimSubModule.L($"tick dt={dt:0.0000} rawstep={(cw - cW).Length:0.0000} speedF={cV.Length:0.00} cA={cA.Length:0.0}");
             if (n++ % 30 == 1 && Environment.GetEnvironmentVariable("CIRITH_JIGLOG") == "1") SimSubModule.L($"jig xBr={xBr} xGl={xGl} ponAng={ang * 57.3f:0.0} cA={cA} hA={hA}");
         }
