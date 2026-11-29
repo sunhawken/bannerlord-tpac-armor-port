@@ -29,7 +29,7 @@ GEO_LAMBDA = float(os.environ.get('RIG_LAMBDA', '0.5'))   # share of the Bannerl
 GEO_SIGMA = float(os.environ.get('RIG_SIGMA', '0.04'))      # metres: width of the bone influence
 GEO_ITERS = int(os.environ.get('RIG_ITERS', '8'))
 ARM_SHARP = os.environ.get('RIG_ARM_SHARP', '1') == '1'
-WRIST_ZONE = float(os.environ.get('RIG_WRIST', '0.08'))      # metres from the wrist boundary that are smoothed
+WRIST_ZONE = float(os.environ.get('RIG_WRIST', '0.02'))      # metres from the wrist boundary that are smoothed
 
 
 class Rig:

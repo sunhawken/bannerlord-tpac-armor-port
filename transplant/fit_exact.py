@@ -22,7 +22,7 @@ for nm, pi, d in gb.primitives():
     if nm.startswith('cirith_') and 'jnt' in d: pos.append(d['pos'].astype(float)); jn.append(d['jnt']); wg.append(d['wgt'].astype(float)); uvs.append(d['uv'].astype(float))
 pos = np.concatenate(pos); jn = np.concatenate(jn); wg = np.concatenate(wg); uvs = np.concatenate(uvs); NV = len(pos)
 d0 = [d for n, i, d in go.primitives() if i == 0][0]; op, oj, ow, ou = d0['pos'].astype(float), d0['jnt'], d0['wgt'].astype(float), d0['uv'].astype(float)
-SC = 0.01066; A = np.diag([-1, 1, -1.]); TT = np.array([-0.0002, -0.0944, 0.0100])
+SC = 0.0106567004; A = np.diag([-1, 1, -1.]); TT = np.array([-0.00018372, -0.09442586, 0.00995448])   # exact similarity original -> ours (max error 0.0006 mm over all vertices)
 Mo_rest = ro.skin_matrices(None); orest = Rig.skin(op, oj, ow, Mo_rest) @ A.T * SC + TT
 Mb_rest = rb.skin_matrices(None); brest = Rig.skin(pos, jn, wg, Mb_rest)
 key = lambda u: (round(u[0], 5), round(u[1], 5)); buck = defaultdict(list)
@@ -91,6 +91,10 @@ for i in range(N):
             yadj = (Y[vsel] - (cur[vsel] - contrib)) / wsel[:, None]
             R, p = kabsch(Pq[vsel, ksel], yadj, wsel ** 2); W[b], P[b] = R, p; fix_spare(W, P); derive_helpers(W, P)
         if i == 0: Vq = skin_world(W, P); eq = np.linalg.norm(Vq - Y, axis=1)[fitv]; print('   sweep', sw, 'rms %.2f cm p95 %.2f cm' % (np.sqrt((eq ** 2).mean()) * 100, np.percentile(eq, 95) * 100))
+    # hands: the original's hand is one rigid piece, and the palm + fingers (100% on the hand bone, >5 cm from the wrist) have an exact target -> solve those bones exactly from just those vertices
+    for hn in ('l_hand', 'r_hand'):
+        hb = bn.index(hn); vs, ks = np.where((jn == hb) & (wg > 0.99999)); ok = fitv[vs] & (np.linalg.norm(Pq[vs, ks], axis=1) > 0.05); vs, ks = vs[ok], ks[ok]
+        if len(vs) >= 20: R, p = kabsch(Pq[vs, ks], Y[vs], np.ones(len(vs))); W[hb], P[hb] = R, p
     for b in range(nb):
         pw = W[par[b]] if par[b] >= 0 else Rroot; pp = P[par[b]] if par[b] >= 0 else Wroot[:3, 3]
         D[i, b] = pw.T @ W[b]

@@ -233,6 +233,18 @@ if __import__('os').environ.get('NOSPARE') != '1':
             # pivot/length of the ponytail for the DLL (same formula as hang_ponytail)
             m = (d['pos'][:, 2] > 1.78) & (d['pos'][:, 1] < -0.015); root = np.array([0.0, d['pos'][m][:, 1].max(), d['pos'][m][:, 2].min()])
             open('../enginesim/CirithSim/module/ModuleData/cirith_spare.txt', 'w').write(f"pivot {root[0]:.5f} {root[1]:.5f} {root[2]:.5f}" + chr(10))
+# ---- QUICK SYMMETRY, hands: the game plays the MIRRORED animation (sword in the right hand), but her two hands are different meshes (the original's open claw is the raised hand, the fist holds the sword).
+# Mirror each hand mesh across the body and swap left<->right (positions x -> -x, normals, bone indices l_*<->r_*, triangle winding) so the mirrored pose drives an exact mirror of the original hands.
+# MIRROR_HANDS=0 disables.
+if __import__('os').environ.get('MIRROR_HANDS', '1') == '1':
+    SWAPB = np.arange(len(_names))
+    for _i, _n in enumerate(_names):
+        if _n.startswith('l_') and ('r_' + _n[2:]) in _names: SWAPB[_i] = _names.index('r_' + _n[2:]); SWAPB[_names.index('r_' + _n[2:])] = _i
+    for n, d in slots:
+        if n in ('cirith_hands_armor', 'cirith_hands_trim_armor'):
+            d['pos'] = d['pos'].copy(); d['pos'][:, 0] *= -1; d['nrm'] = d['nrm'].copy(); d['nrm'][:, 0] *= -1
+            d['jnt'] = SWAPB[np.asarray(d['jnt']).astype(np.int64)].astype(d['jnt'].dtype); d['idx'] = np.ascontiguousarray(d['idx'][:, ::-1])
+            print('  hands mirrored + swapped:', n, len(d['pos']), 'verts')
 with open('out_rig/slots.bin', 'wb') as f:
     sk = g.j['skins'][0]; jn = [g.j['nodes'][i]['name'] for i in sk['joints']]
     f.write(struct.pack('<i', len(slots)))

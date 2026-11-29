@@ -10,7 +10,8 @@ from glbio import Glb
 from pose import Rig
 ap = argparse.ArgumentParser(); ap.add_argument('--clip', default='idle_fit'); ap.add_argument('--mirror', action='store_true'); ap.add_argument('--frame', type=int, default=0); ap.add_argument('--anim', type=int, default=0); a = ap.parse_args()
 MD = os.path.join(HERE, '..', 'enginesim', 'CirithSim', 'module', 'ModuleData'); OUT = os.path.join(HERE, 'out_sil'); os.makedirs(OUT, exist_ok=True)
-SC = 0.01066; A = np.diag([-1, 1, -1.]); TT = np.array([-0.0002, -0.0944, 0.0100]); Mx = np.diag([-1, 1, 1.])
+SC = 0.0106567004; A = np.diag([-1, 1, -1.]); TT = np.array([-0.00018372, -0.09442586, 0.00995448])   # exact similarity original -> ours (max error 0.0006 mm over all vertices); Mx = np.diag([-1, 1, 1.])
+Mx = np.diag([-1, 1, 1.])
 go = Glb(r'C:\Users\Trey\Downloads\DFG\bare\C_DS_NZ.glb'); ro = Rig(go)
 gb = Glb(os.path.join(HERE, 'out_rig', 'cirith_armor_rigged.glb')); rb = Rig(gb); bn = [gb.j['nodes'][i]['name'] for i in rb.joints]; nb = len(bn)
 jidx = {n: k for k, n in enumerate(rb.joints)}; par = [jidx.get(rb.parent[j], -1) for j in rb.joints]
