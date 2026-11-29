@@ -70,10 +70,13 @@ namespace CirithSim
             if (player == null) { L("CHARACTER NOT FOUND: " + Target); Utilities.ExitProcess(4); return; }
             var enemy = om.GetObject<BasicCharacterObject>("commander_2") ?? om.GetObject<BasicCharacterObject>("commander_1");
             L($"player = {player.StringId} female={player.IsFemale}; equipment: " + string.Join(",", Enumerable.Range(0, 12).Select(i => player.Equipment[i].Item?.StringId ?? "-")));
-            var nums = new[] { 1, 0, 0, 0 };
+            // army sizes: CIRITH_ARMY = her side "infantry,ranged,cavalry,horsearcher" (default 1,0,0,0), CIRITH_ARMYE = the enemy side (default same as hers). e.g. CIRITH_ARMY=300,150,50,0 CIRITH_ARMYE=300,150,50,0 -> 500 vs 500
+            int[] ParseArmy(string v, int[] d) { try { if (string.IsNullOrEmpty(v)) return d; var p = v.Split(',').Select(x => int.Parse(x.Trim())).ToArray(); return p.Length == 4 ? p : d; } catch { return d; } }
+            var nums = ParseArmy(Environment.GetEnvironmentVariable("CIRITH_ARMY"), new[] { 1, 0, 0, 0 }); var numsE = ParseArmy(Environment.GetEnvironmentVariable("CIRITH_ARMYE"), nums);
+            L("army sizes: her side " + string.Join("/", nums) + " (" + nums.Sum() + "), enemy " + string.Join("/", numsE) + " (" + numsE.Sum() + ")");
             var ps = new List<BasicCharacterObject>[] { new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>() };
             var es = new List<BasicCharacterObject>[] { new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>(), new List<BasicCharacterObject>() };
-            var parties = CustomBattleHelper.GetCustomBattleParties(player, player, enemy, culture, nums, ps, culture, nums, es, true);
+            var parties = CustomBattleHelper.GetCustomBattleParties(player, player, enemy, culture, nums, ps, culture, numsE, es, true);
             string season = CustomBattleData.Seasons.Cast<object>().Select(s => s.ToString()).FirstOrDefault() ?? "Summer";
             L("season = " + season);
             var data = CustomBattleHelper.PrepareBattleData(player, player, parties[0], parties[1], CustomBattlePlayerSide.Attacker, CustomBattlePlayerType.Commander,
