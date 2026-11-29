@@ -203,3 +203,7 @@ Same method as the idle: `python transplant/fit_exact.py --anim 1 --tmpl walk --
 
 ## 2026-11-29 (night 7): stronger jiggle
 User asked for more noticeable jiggle: Jiggle.cs default gain 2.0 (was 1.0; env CIRITH_JIG overrides, 1 = old), softer/less damped springs, 5 cm cap (engine-sim repo, see ENGINE_FINDINGS.md). Sim walk recording: breast rms 0.76 -> 2.30 cm, glutes 1.38 -> 3.22 cm. VR keeps the spike gate and the same code path. Not judged in the user's game; if it is too much, set CIRITH_JIG=1.5 or lower the default.
+
+## 2026-11-29 (night 8): inner lining ("fill") so she is not hollow
+Her armor/skin meshes are single-layer shells with back-face culling, so every opening (neck, sleeves, boot tops, belt gaps) showed the background through her. `transplant/add_lining.py` appends to every slot an INWARD-facing copy of the original coarse surface (4 mm inset, winding + normals flipped, same UVs/weights): slots_3d_all.bin -> slots_3d_filled.bin (body 8.3k -> 10.7k verts, still boots fine; tpac 22 -> 25 MB). Packed with the same CIRITH_TEX/NORM/SPEC envs, installed; sim renders it without artifacts (from the front, below and above). **Revert:** `enginesim\revert_fill.ps1` (close the game first) restores backups\cirith_armor_NOFILL_before_lining.tpac (working copy; slots_3d_all_NOFILL.bin is the matching mesh source = transplant/out_rig/slots_3d_all.bin). Not judged in the user's game.
+Also: docs/HEADLESS.md in the engine-sim repo now documents how the headless (hidden desktop) Bannerlord works.
