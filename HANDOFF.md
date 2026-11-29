@@ -171,3 +171,4 @@ User asked for the full "black means transparent" recipe on all her parts (rever
 
 ## UPDATE 2026-11-28 (hair): flowing "water-like" ponytail
 - Jiggle.cs: lighter/longer/less-damped pendulum + velocity drag + slow drift + lagging 2nd stage; `CIRITH_HAIR` (0 = old stiff). Same in VR and non-VR. `jigrec start|stop <file>` records per-tick ponytail/breast/glute; `sim.py hair [--vr]` makes GIF + strip + graph (examples in bannerlord-engine-sim/docs/media). Stress run: no numeric blow-ups; ponytail hits the tilt cap in sprint (45.8 deg VR / ~60 non-VR). Idle is still floatier than the old pendulum (7-30 deg vs 3-6 deg) - tune if the user finds it too restless. Not seen in a real headset.
+- Ponytail curl: single bone is sheared toward the lagging 2nd stage (bend cap 0.55) so it bends in every direction; recorded as 'bend' in jigrec; graph has a bend panel. Not seen in a headset.

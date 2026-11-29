@@ -144,9 +144,9 @@ HAIR_REC = 'stop; wait 1.0; sprint; move forward 1.6; wait 1.7; sprint off; stop
 
 def hair_graph(csvp, pngp, title):
     from PIL import Image, ImageDraw
-    rows = [l.split(',') for l in open(csvp).read().splitlines()[1:] if l.count(',') == 3]
-    t = [float(r[0]) for r in rows]; cols = [('ponytail angle (deg)', 1, (230, 230, 230)), ('breast offset (cm)', 2, (255, 150, 120)), ('glute offset (cm)', 3, (120, 200, 255))]
-    W, H = 1100, 640; im = Image.new('RGB', (W, H), (24, 26, 30)); d = ImageDraw.Draw(im); d.text((20, 8), title, fill=(255, 255, 255))
+    rows = [l.split(',') for l in open(csvp).read().splitlines()[1:] if l.count(',') == 4]
+    t = [float(r[0]) for r in rows]; cols = [('ponytail angle (deg)', 1, (230, 230, 230)), ('breast offset (cm)', 2, (255, 150, 120)), ('glute offset (cm)', 3, (120, 200, 255)), ('hair bend (shear, max 0.55)', 4, (170, 255, 150))]
+    W, H = 1100, 830; im = Image.new('RGB', (W, H), (24, 26, 30)); d = ImageDraw.Draw(im); d.text((20, 8), title, fill=(255, 255, 255))
     stats = {}
     for k, (name, c, col) in enumerate(cols):
         v = [float(r[c]) for r in rows]; y0 = 40 + k * 195; h = 170; mx = max(max(v), 1e-6)

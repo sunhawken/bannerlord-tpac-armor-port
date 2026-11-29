@@ -14,7 +14,7 @@ namespace CirithSim
     public class Jiggle
     {
         Skeleton sk; bool ok; int iChest, iPelv, iHead, iBr, iGl, iGr, iPon; MatrixFrame rChest, rPelv, rHead, rBr, rGl, rGr, rPon; Vec3 pivot;
-        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om, u2, w2; public static System.Text.StringBuilder Rec; float tHair; static float hairFlow = -1f; float gain = 1f; int n, tries, dbg;
+        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om, u2, w2; float bend; public static System.Text.StringBuilder Rec; float tHair; static float hairFlow = -1f; float gain = 1f; int n, tries, dbg;
         static Vec3 Dir(Vec3 v) { v.Normalize(); return v; }
         static Vec3 ToLoc(MatrixFrame f, Vec3 v) { var d = v - f.origin; return new Vec3(Vec3.DotProduct(d, f.rotation.s), Vec3.DotProduct(d, f.rotation.f), Vec3.DotProduct(d, f.rotation.u)); }
         static Vec3 ToPar(MatrixFrame f, Vec3 v) { return f.origin + f.rotation.s * v.x + f.rotation.f * v.y + f.rotation.u * v.z; }
@@ -138,10 +138,19 @@ namespace CirithSim
             var r0L = DirLoc(rHead.rotation, Dir(new Vec3(0, -0.12f, -1f))); var uL = DirLoc(aHead.rotation, DirLoc(gr, uOut));
             var ax = Vec3.CrossProduct(r0L, uL); float sn = ax.Length, cs = Vec3.DotProduct(r0L, uL); float ang = (float)Math.Atan2(sn, cs); ang = Math.Min(ang, vr ? 0.8f : 1.05f);
             MatrixFrame Lp = sn > 1e-5f ? Rod(ax, ang, pLoc) : MatrixFrame.Identity;
+            // single bone, so no real segments: fake a curl by SHEARING the rod toward the lagging 2nd stage (tip trails the root) - gives a bend in every direction
+            bend = 0f;
+            if (fl > 0)
+            {
+                var u2L = DirLoc(aHead.rotation, DirLoc(gr, u2)); var bL = (u2L - uL) * (2.6f * fl); if (bL.Length > 0.55f) bL *= 0.55f / bL.Length; bend = bL.Length;
+                var R = Lp.rotation; var Rb = R.s * bL.x + R.f * bL.y + R.u * bL.z;
+                var ms = R.s + Rb * r0L.x; var mf = R.f + Rb * r0L.y; var mu = R.u + Rb * r0L.z;
+                var org = pLoc - (ms * pLoc.x + mf * pLoc.y + mu * pLoc.z); Lp = new MatrixFrame(new Mat3(ms, mf, mu), org);
+            }
             Put(iPon, iHead, aHead, aHead.TransformToParent(Lp.TransformToParent(rHead.TransformToLocal(rPon))));
             if (float.IsNaN(xBr.x + xGl.x + xGr.x + vBr.x + vGl.x + vGr.x + om.x + u.x) || float.IsInfinity(xBr.x + xGl.x + xGr.x)) { xBr = vBr = xGl = vGl = xGr = vGr = Vec3.Zero; om = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); SimSubModule.L("jiggle: reset after a numeric blow-up"); }
             sk.UpdateEntitialFramesFromLocalFrames();
-            if (Rec != null) Rec.Append(tHair.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((ang * 57.3f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xBr.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xGl.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+            if (Rec != null) Rec.Append(tHair.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((ang * 57.3f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xBr.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append((xGl.Length * 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(bend.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
             if (Environment.GetEnvironmentVariable("CIRITH_JIGLOG") == "2" && cV.Length > 0.3f && dbg++ < 80) SimSubModule.L($"tick dt={dt:0.0000} rawstep={(cw - cW).Length:0.0000} speedF={cV.Length:0.00} cA={cA.Length:0.0}");
             if (n++ % 30 == 1 && Environment.GetEnvironmentVariable("CIRITH_JIGLOG") == "1") SimSubModule.L($"jig xBr={xBr} xGl={xGl} ponAng={ang * 57.3f:0.0} cA={cA} hA={hA}");
         }
