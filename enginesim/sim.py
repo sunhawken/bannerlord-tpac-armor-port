@@ -10,11 +10,13 @@ Every call prints ONE JSON document on stdout and exits 0 (ok) / 1 (a check fail
                                         run commands in order (client-side `wait <s>`), results = list of {cmd, ok, text[, file]}; `shot <name> ...` returns the png path
   sim.py test <suite|all> [--keep]      scripted checks with evidence; suites: smoke sprint voice jump attacks hit give   (boots the sim first if it is down, `--keep` leaves it up)
   sim.py log [--tail N] [--grep RE]     lines of Modules\\CirithSim\\cirithsim.log
+  sim.py vr                             VR breast check in ONE call: boots in VR mode if needed, shoots body+chest normal / VR-pose without fix / with fix, returns a contact sheet png + numbers
+  sim.py up --vr                        boot in VR mode (CIRITH_VR=1; add --modules '...*BannerlordVR*...' for the real mod). The mode is remembered: build --restart and test reuse it
   sim.py build [--restart]              dotnet build the DLL (+ restart the sim so the new DLL is loaded)
   sim.py cmds                           list the engine-side commands
 
 Engine-side commands (src/SimCommands.cs): ping state script[on|off] cam az el dist h | camoff | shot name [az el dist h] | move forward|back|left|right sec | attack right|left|up|down sec | block sec |
-stop | jump | sprint [off] | wield [off] | give | voice <Type> | bring dist | freeze [n] | heal | hp | reload | log text | quit
+vrsim [on|off] [nofix] | vrjig | stop | jump | sprint [off] | wield [off] | give | voice <Type> | bring dist | freeze [n] | heal | hp | reload | log text | quit
 """
 import os, sys, json, time, re, subprocess, glob, argparse
 
@@ -99,14 +101,42 @@ def cmd_status(a):
     p = pids(); emit({'running': bool(p), 'pid': p[0] if p else None, 'ready': ready() if p else False, 'log': LOG})
 
 
+MODE_FILE = os.path.join(HERE, 'out', '.simmode.json')
+
+
+def mode_load():
+    try: return json.load(open(MODE_FILE))
+    except Exception: return {}
+
+
 def cmd_up(a):
-    if getattr(a, 'vr', False): os.environ['CIRITH_VR'] = '1'
+    os.makedirs(os.path.dirname(MODE_FILE), exist_ok=True)
+    if a.modules is None and not getattr(a, 'vr', False) and getattr(a, 'remember', False): m = mode_load(); a.modules, a.vr = m.get('modules'), m.get('vr', False)
+    json.dump({'modules': a.modules, 'vr': bool(getattr(a, 'vr', False))}, open(MODE_FILE, 'w'))
+    os.environ['CIRITH_VR'] = '1' if getattr(a, 'vr', False) else '0' if os.environ.get('CIRITH_VR') == '1' else os.environ.get('CIRITH_VR', '')
+    if not os.environ['CIRITH_VR']: del os.environ['CIRITH_VR']
     if pids() and ready(): emit({'ok': True, 'note': 'already up', 'pid': pids()[0]})
     if pids(): subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(2)
     t0 = time.time()
     r = ps("cd '%s'; .\\run_engine_sim.ps1 -Persist -Char %s -Timeout 700 -Modules '%s'" % (HERE, a.char, a.modules or DEFAULT_MODULES), timeout=800)
     up = ready()
     emit({'ok': up, 'boot_s': round(time.time() - t0), 'pid': (pids() or [None])[0], 'script_tail': r.stdout.strip().splitlines()[-2:]}, 0 if up else 1)
+
+
+def cmd_vr(a):
+    """One call for the VR check: boots the sim in VR mode if needed, shoots body + chest in 3 states (normal, simulated VR finger pose WITHOUT the fix, WITH the fix), returns a contact sheet png."""
+    if not (pids() and ready()):
+        try: cmd_up(argparse.Namespace(char='cirith_w_main', modules=None, vr=True, remember=False))
+        except SystemExit: pass
+    if not ready(): emit({'ok': False, 'error': 'sim failed to boot'}, 2)
+    shots, nums = vr_capture(Sim()); keys = [k for k in shots if shots[k]]
+    try:
+        from PIL import Image
+        ims = [Image.open(shots[k]).resize((640, 360)) for k in keys]; sheet = Image.new('RGB', (1280, 360 * ((len(ims) + 1) // 2)))
+        for i, im in enumerate(ims): sheet.paste(im, ((i % 2) * 640, (i // 2) * 360))
+        sp = os.path.join(HERE, 'out', 'shots', 'vr_sheet.png'); sheet.save(sp)
+    except Exception: sp = None
+    emit({'ok': True, 'sheet': sp, 'sheet_layout': 'rows: normal / VR-pose unfixed / VR-pose fixed; columns: body, chest', 'shots': shots, 'numbers': nums})
 
 
 def cmd_down(a):
@@ -135,7 +165,7 @@ def cmd_build(a):
     errs = sorted(set(l.strip() for l in r.stdout.splitlines() if ' error ' in l))[:12]
     ok = r.returncode == 0 and not errs
     out = {'ok': ok, 'errors': errs}
-    if ok and a.restart: subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(2); a2 = argparse.Namespace(char='cirith_w_main', modules=None); return cmd_up(a2)
+    if ok and a.restart: subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(2); a2 = argparse.Namespace(char='cirith_w_main', modules=None, vr=False, remember=True); return cmd_up(a2)
     emit(out, 0 if ok else 1)
 
 
@@ -202,15 +232,33 @@ def suite_give(s):
     return [('Ctrl+G equivalent puts the sword in her hand', 'cirith_sword' in st.get('wield', ''), r[-1]['text'])]
 
 
+def vr_capture(s):
+    s.run('script on; wield; wait 1.5; stop; heal; vrsim off; wait 1.0'); shots = {}; nums = {}
+    for state, cmd in (('normal', 'vrsim off'), ('vr_nofix', 'vrsim on nofix'), ('vr_fixed', 'vrsim on')):
+        s.run(cmd + '; heal; wait 1.5')
+        for cn, cv in (('body', '0 0.1 4.0 0.95'), ('chest', '0 0.05 1.8 1.3')):
+            r = s.run('cam %s; wait 0.8; shot %s_%s' % (cv, state, cn)); shots['%s_%s' % (state, cn)] = r[-1].get('file')
+        nums[state] = s.run('vrjig')[-1]['text']
+    s.run('vrsim off'); return shots, nums
+
+
+def img_diff(a, b):
+    from PIL import Image, ImageChops
+    x, y = Image.open(a).convert('L').resize((320, 180)), Image.open(b).convert('L').resize((320, 180))
+    box = (80, 20, 240, 160)   # the character
+    d = ImageChops.difference(x.crop(box), y.crop(box)); h = d.histogram(); n = sum(h)
+    return sum(i * c for i, c in enumerate(h)) / n
+
+
 def suite_vr(s):
-    prep(s); s.run('vrsim off; wait 1.0'); base = s.run('vrjig')[-1]['text']
-    s.run('vrsim on; wait 1.0'); r = s.run('vrjig')[-1]['text']
+    shots, nums = vr_capture(s); t = nums['vr_fixed']
+    if 'reseats=' not in t: return [('VR mode on with Harmony (sim up --vr)', False, t)]
     import re as _re
-    def nums(t): m = _re.search(r'pre-fix=([\d.]+)m post-fix=([\d.]+)m', t); return (float(m.group(1)), float(m.group(2))) if m else None
-    b, v = nums(base), nums(r); s.run('vrsim off')
-    if not b or not v: return [('VR jiggle data available (VR mode on: sim up --vr, or BannerlordVR loaded)', False, base + ' | ' + r)]
-    return [('hand/finger pose by the VR mod WOULD pull the breast bone away (control)', abs(v[0] - b[1]) > 0.15, 'pre-fix %.3f m vs rest %.3f m' % (v[0], b[1])),
-            ('late re-seat keeps the breast bone on the chest (within 2 cm of rest)', abs(v[1] - b[1]) < 0.02, 'post-fix %.3f m vs rest %.3f m' % (v[1], b[1]))]
+    m = _re.search(r'pre=([\d.]+)deg post=([\d.]+)deg reseats=(\d+)', t)
+    pre, post, n = float(m.group(1)), float(m.group(2)), int(m.group(3))
+    return [('control: the simulated VR finger pose rotates the breast bone away from the body (>20 deg)', pre > 20, 'breast bone %.1f deg off its body target before the re-seat' % pre),
+            ('the re-seat puts it back on the body target (<2 deg)', post < 2, 'after the re-seat: %.1f deg off' % post),
+            ('hook ran every frame', n > 100, 'reseats=%d' % n)]
 
 
 SUITES = {'vr': suite_vr, 'smoke': suite_smoke, 'sprint': suite_sprint, 'voice': suite_voice, 'jump': suite_jump, 'attacks': suite_attacks, 'hit': suite_hit, 'give': suite_give}
@@ -219,7 +267,7 @@ SUITES = {'vr': suite_vr, 'smoke': suite_smoke, 'sprint': suite_sprint, 'voice':
 def cmd_test(a):
     booted = False
     if not (pids() and ready()):
-        a2 = argparse.Namespace(char='cirith_w_main', modules=None)
+        a2 = argparse.Namespace(char='cirith_w_main', modules=None, vr=False, remember=True)
         try: cmd_up(a2)
         except SystemExit: pass
         booted = True
@@ -240,8 +288,9 @@ def cmd_test(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sp = ap.add_subparsers(dest='c', required=True)
     sp.add_parser('status').set_defaults(f=cmd_status)
-    u = sp.add_parser('up'); u.add_argument('--char', default='cirith_w_main'); u.add_argument('--modules'); u.add_argument('--vr', action='store_true', help='VR mode without a headset (CIRITH_VR=1); with --modules ...*BannerlordVR*... the real mod is loaded too'); u.set_defaults(f=cmd_up)
+    u = sp.add_parser('up'); u.add_argument('--char', default='cirith_w_main'); u.add_argument('--modules'); u.set_defaults(remember=False); u.add_argument('--vr', action='store_true', help='VR mode without a headset (CIRITH_VR=1); with --modules ...*BannerlordVR*... the real mod is loaded too'); u.set_defaults(f=cmd_up)
     sp.add_parser('down').set_defaults(f=cmd_down)
+    r = sp.add_parser('vr').set_defaults(f=cmd_vr)
     r = sp.add_parser('run'); r.add_argument('script'); r.add_argument('--timeout', type=int, default=25); r.set_defaults(f=cmd_run)
     t = sp.add_parser('test'); t.add_argument('suite'); t.add_argument('--keep', action='store_true'); t.set_defaults(f=cmd_test)
     l = sp.add_parser('log'); l.add_argument('--tail', type=int, default=40); l.add_argument('--grep'); l.set_defaults(f=cmd_log)

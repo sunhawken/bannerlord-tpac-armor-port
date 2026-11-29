@@ -129,10 +129,6 @@ namespace CirithSim
             catch (Exception e) { SimSubModule.L("gripmeasure err " + e.Message); measN++; }
         }
         public static System.Collections.Generic.Dictionary<Agent, Jiggle> LateAgents;
-        public override void OnPreDisplayMissionTick(float dt)
-        {
-            try { if (!CirithVR.Active) return; LateAgents = jig; foreach (var kv in jig) { var a = kv.Key; if (a != null && a.IsActive() && a.AgentVisuals != null) kv.Value.Late(a); } } catch { }
-        }
         public override void OnMissionTick(float dt)
         {
             life += dt; if (SimSubModule.Harness && Environment.GetEnvironmentVariable("CIRITH_RUNTIME") == "1" && Environment.GetEnvironmentVariable("CIRITH_LIVE") != "1" && life > (Environment.GetEnvironmentVariable("CIRITH_ATTACKTEST") == "1" ? 40f : Environment.GetEnvironmentVariable("CIRITH_VOICETEST") == "1" ? 25f : 20f)) { SimSubModule.L("runtime test: done (jiggle agents tracked: " + jig.Count + ", main=" + (Agent.Main != null) + ")"); TaleWorlds.Engine.Utilities.ExitProcess(0); }
@@ -173,7 +169,7 @@ namespace CirithSim
                     if (a != null && a.IsActive() && a.AgentVisuals != null && WeaponAnim.IsWielding(a) || (a != null && wanim.ContainsKey(a))) { if (!wanim.TryGetValue(a, out var wa)) { wa = new WeaponAnim(); wanim[a] = wa; SimSubModule.L("runtime: weapon controller attached to " + (a.Name ?? "agent")); } wa.Update(a, dt); }
                     if (a == null || !a.IsActive() || a.AgentVisuals == null || !WearsAny(a)) continue;
                     if (!jig.TryGetValue(a, out var j)) { j = new Jiggle(); jig[a] = j; SimSubModule.L("runtime: jiggle rig attached to " + (a.Name ?? "agent")); }
-                    j.Update(a, dt);
+                    j.Update(a, dt); LateAgents = jig; if (CirithVR.Sim) j.SimMod();
                 }
                 clean += dt; if (clean > 5f) { clean = 0; foreach (var k in jig.Keys.Where(k => k == null || !k.IsActive()).ToList()) jig.Remove(k); foreach (var k in wanim.Keys.Where(k => k == null || !k.IsActive()).ToList()) { try { wanim[k].Release(k, "agent inactive"); wanim[k].Dispose(); } catch { } wanim.Remove(k); } }
             }

@@ -14,7 +14,7 @@ namespace CirithSim
     public class Jiggle
     {
         Skeleton sk; bool ok; int iChest, iPelv, iHead, iBr, iGl, iGr, iPon; MatrixFrame rChest, rPelv, rHead, rBr, rGl, rGr, rPon; Vec3 pivot;
-        readonly System.Collections.Generic.Dictionary<int, MatrixFrame> targets = new System.Collections.Generic.Dictionary<int, MatrixFrame>(); int lateFix; Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om; float gain = 1f; int n, tries, dbg;
+        Vec3 xBr, vBr, xGl, vGl, xGr, vGr; Vec3 cW, cV, pW, pV, hW, hV; bool have; Vec3 u, om; float gain = 1f; int n, tries, dbg;
         static Vec3 Dir(Vec3 v) { v.Normalize(); return v; }
         static Vec3 ToLoc(MatrixFrame f, Vec3 v) { var d = v - f.origin; return new Vec3(Vec3.DotProduct(d, f.rotation.s), Vec3.DotProduct(d, f.rotation.f), Vec3.DotProduct(d, f.rotation.u)); }
         static Vec3 ToPar(MatrixFrame f, Vec3 v) { return f.origin + f.rotation.s * v.x + f.rotation.f * v.y + f.rotation.u * v.z; }
@@ -47,26 +47,49 @@ namespace CirithSim
             SimSubModule.L($"jiggle init: bones chest={iChest} pelvis={iPelv} head={iHead} breast={iBr} glutes={iGl},{iGr} pony={iPon}; pivot={pivot}; gain={gain}; headRest={rHead.origin}; ponRest={rPon.origin}; brRest={rBr.origin}");
             return true;
         }
-        // BannerlordVR drives the hands (and curls/poses the finger0 bones) AFTER our tick; the breast and ponytail bones are children of the hands, so they would follow the hand/finger pose and shoot out of the body.
-        // Called late in the frame (OnPreDisplayMissionTick): re-seat the spare bones on their body targets using the parents' CURRENT frames.
-        public float LastPre = -1, LastPost = -1;
+        // BannerlordVR drives the hands and poses the finger0 bones AFTER our tick; the breast and ponytail bones are children of the hands, so they would follow the hand/finger pose and shoot out of the body.
+        // We patch Skeleton.UpdateEntitialFramesFromLocalFrames (Harmony postfix): whenever ANYONE updates this skeleton, our spare bones are re-seated on their body bones using the parents' CURRENT frames.
+        static bool patched, busy; static readonly System.Collections.Generic.List<Jiggle> all = new System.Collections.Generic.List<Jiggle>();
+        readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.KeyValuePair<int, MatrixFrame>> rel = new System.Collections.Generic.Dictionary<int, System.Collections.Generic.KeyValuePair<int, MatrixFrame>>();
+        public int spikes; public float LastPre = -1, LastPost = -1, PreDeg, PostDeg; public int Reseats;
         float BrDist() { return (sk.GetBoneEntitialFrame((sbyte)iBr).origin - sk.GetBoneEntitialFrame((sbyte)iChest).origin).Length; }
-        public void Late(Agent me)
+        static void Post(Skeleton __instance)
         {
-            if (!ok || sk == null || targets.Count == 0 || !CirithVR.Active) return;
+            if (busy || CirithVR.NoFix) return;
+            for (int i = 0; i < all.Count; i++) { var j = all[i]; if (j.sk != null && j.rel.Count > 0 && j.sk.Equals(__instance)) j.Reseat(); }
+        }
+        static float Ang(MatrixFrame a, MatrixFrame b) { var d = Vec3.DotProduct(a.rotation.f, b.rotation.f); return (float)(Math.Acos(Math.Max(-1f, Math.Min(1f, d))) * 57.2958); }
+        MatrixFrame re0(int bone) { var kv = rel[bone]; return sk.GetBoneEntitialFrame((sbyte)kv.Key).TransformToParent(kv.Value); }
+        void Reseat()
+        {
+            busy = true;
             try
             {
-                if (CirithVR.Sim)
-                {   // sim of BannerlordVR: after our tick it moves the hands to the controllers and curls the finger0 bones
-                    foreach (var kv in targets) { sbyte par = sk.GetParentBoneIndex((sbyte)kv.Key); sbyte gp = sk.GetParentBoneIndex(par); var hand = sk.GetBoneEntitialFrame(par); var gpe = sk.GetBoneEntitialFrame(gp);
-                        hand.origin += new Vec3(0.35f, 0.5f, 0.25f); hand.rotation.RotateAboutForward(0.9f); sk.SetBoneLocalFrame(par, gpe.TransformToLocal(hand)); }
-                    sk.UpdateEntitialFramesFromLocalFrames();
-                }
-                float pre = BrDist(); 
-                foreach (var kv in targets) { sbyte par = sk.GetParentBoneIndex((sbyte)kv.Key); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)kv.Key, pe.TransformToLocal(kv.Value)); }
-                sk.UpdateEntitialFramesFromLocalFrames(); LastPre = pre; LastPost = BrDist(); if (lateFix++ == 0) SimSubModule.L("jiggle: VR late re-seat active");
+                LastPre = BrDist();
+                foreach (var kv in rel) { var re = sk.GetBoneEntitialFrame((sbyte)kv.Value.Key); var anim = re.TransformToParent(kv.Value.Value); if (kv.Key == iBr) PreDeg = Ang(sk.GetBoneEntitialFrame((sbyte)iBr), anim); sbyte par = sk.GetParentBoneIndex((sbyte)kv.Key); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)kv.Key, pe.TransformToLocal(anim)); }
+                sk.UpdateEntitialFramesFromLocalFrames(); LastPost = BrDist(); PostDeg = Ang(sk.GetBoneEntitialFrame((sbyte)iBr), re0(iBr)); Reseats++;
             }
-            catch (Exception e) { if (lateFix >= 0) { lateFix = -1; SimSubModule.L("jiggle late err " + e.Message); } }
+            catch (Exception e) { if (Reseats >= 0) { Reseats = -1000000; SimSubModule.L("jiggle reseat err " + e.Message); } }
+            finally { busy = false; }
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void PatchSkeleton()
+        {
+            patched = true;
+            try
+            {
+                if (!AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "0Harmony")) { SimSubModule.L("jiggle: Harmony not loaded - VR re-seat unavailable"); return; }
+                var h = new HarmonyLib.Harmony("cirith.jiggle"); h.Patch(typeof(Skeleton).GetMethod("UpdateEntitialFramesFromLocalFrames"), null, new HarmonyLib.HarmonyMethod(typeof(Jiggle).GetMethod(nameof(Post), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)));
+                SimSubModule.L("jiggle: VR re-seat patch installed (Skeleton.UpdateEntitialFramesFromLocalFrames)");
+            }
+            catch (Exception e) { SimSubModule.L("jiggle patch err " + e.Message); }
+        }
+        // test only: what BannerlordVR does - after our tick it rotates the finger0 bones and updates the skeleton
+        public void SimMod()
+        {
+            if (!ok || sk == null) return;
+            foreach (var b in new[] { iBr, iPon }) { var fe = sk.GetBoneEntitialFrame((sbyte)b); fe.rotation.RotateAboutSide(1.0f); var pe2 = sk.GetBoneEntitialFrame(sk.GetParentBoneIndex((sbyte)b)); sk.SetBoneLocalFrame((sbyte)b, pe2.TransformToLocal(fe)); }
+            sk.UpdateEntitialFramesFromLocalFrames();
         }
         public void Update(Agent me, float dt)
         {
@@ -82,8 +105,8 @@ namespace CirithSim
             else if (have) { float k = 1f - (float)Math.Exp(-dt / 0.07f); var cv = Vec3.Lerp(cV, (cw - cW) / rawDt, k); var pv = Vec3.Lerp(pV, (pw - pW) / rawDt, k); var hv = Vec3.Lerp(hV, (hw - hW) / rawDt, k); cA = (cv - cV) / dt; pA = (pv - pV) / dt; hA = (hv - hV) / dt; cV = cv; pV = pv; hV = hv; }
             else { cV = pV = hV = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); om = Vec3.Zero; have = true; }
             cW = cw; pW = pw; hW = hw;
-            bool vr = CirithVR.Active; float lim = vr ? 10f : 25f;            // VR: head/body tracking and snap moves must not shake the springs
-            if (vr) hA *= 0.35f;
+            bool vr = CirithVR.Active; if (vr && !patched) PatchSkeleton(); if (vr && !all.Contains(this)) all.Add(this); float lim = 25f;            // same strength as the normal game in VR
+            if (vr && (cA.Length > 90f || pA.Length > 90f || hA.Length > 90f)) { cA = pA = hA = Vec3.Zero; spikes++; }   // VR spike gate: a single-frame tracking snap / recentre is not motion - drop it, keep the springs calm (real swings stay under ~60 m/s^2)
             Func<Vec3, Vec3> clampA = a => { float l = a.Length; return l > lim ? a * (lim / l) : a; };
             cA = clampA(cA); pA = clampA(pA); hA = clampA(hA);
             // world accel -> model space (inverse entity rotation) -> bone-local axes
@@ -98,14 +121,14 @@ namespace CirithSim
             int ns = Math.Max(1, (int)Math.Ceiling(dt / 0.004f)); float h = dt / ns;
             for (int i = 0; i < ns; i++) { var al = Vec3.CrossProduct(u, geff) * (1f / Leff); om += al * h - om * (2 * zeta * wn * h); u += Vec3.CrossProduct(om, u) * h; u.Normalize(); om -= u * Vec3.DotProduct(om, u); }
             // write the spare bones
-            void Put(int bone, MatrixFrame anim) { targets[bone] = anim; sbyte par = sk.GetParentBoneIndex((sbyte)bone); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)bone, pe.TransformToLocal(anim)); }
-            var Lbr = new MatrixFrame(Mat3.Identity, xBr); Put(iBr, aChest.TransformToParent(Lbr.TransformToParent(rChest.TransformToLocal(rBr))));
-            var Lgl = new MatrixFrame(Mat3.Identity, xGl); Put(iGl, aPelv.TransformToParent(Lgl.TransformToParent(rPelv.TransformToLocal(rGl))));
-            var Lgr = new MatrixFrame(Mat3.Identity, xGr); Put(iGr, aPelv.TransformToParent(Lgr.TransformToParent(rPelv.TransformToLocal(rGr))));
+            void Put(int bone, int refBone, MatrixFrame refF, MatrixFrame anim) { rel[bone] = new System.Collections.Generic.KeyValuePair<int, MatrixFrame>(refBone, refF.TransformToLocal(anim)); sbyte par = sk.GetParentBoneIndex((sbyte)bone); var pe = sk.GetBoneEntitialFrame(par); sk.SetBoneLocalFrame((sbyte)bone, pe.TransformToLocal(anim)); }
+            var Lbr = new MatrixFrame(Mat3.Identity, xBr); Put(iBr, iChest, aChest, aChest.TransformToParent(Lbr.TransformToParent(rChest.TransformToLocal(rBr))));
+            var Lgl = new MatrixFrame(Mat3.Identity, xGl); Put(iGl, iPelv, aPelv, aPelv.TransformToParent(Lgl.TransformToParent(rPelv.TransformToLocal(rGl))));
+            var Lgr = new MatrixFrame(Mat3.Identity, xGr); Put(iGr, iPelv, aPelv, aPelv.TransformToParent(Lgr.TransformToParent(rPelv.TransformToLocal(rGr))));
             var r0L = DirLoc(rHead.rotation, Dir(new Vec3(0, -0.12f, -1f))); var uL = DirLoc(aHead.rotation, DirLoc(gr, u));
-            var ax = Vec3.CrossProduct(r0L, uL); float sn = ax.Length, cs = Vec3.DotProduct(r0L, uL); float ang = (float)Math.Atan2(sn, cs); ang = Math.Min(ang, vr ? 0.5f : 0.8f);
+            var ax = Vec3.CrossProduct(r0L, uL); float sn = ax.Length, cs = Vec3.DotProduct(r0L, uL); float ang = (float)Math.Atan2(sn, cs); ang = Math.Min(ang, 0.8f);
             MatrixFrame Lp = sn > 1e-5f ? Rod(ax, ang, pLoc) : MatrixFrame.Identity;
-            Put(iPon, aHead.TransformToParent(Lp.TransformToParent(rHead.TransformToLocal(rPon))));
+            Put(iPon, iHead, aHead, aHead.TransformToParent(Lp.TransformToParent(rHead.TransformToLocal(rPon))));
             if (float.IsNaN(xBr.x + xGl.x + xGr.x + vBr.x + vGl.x + vGr.x + om.x + u.x) || float.IsInfinity(xBr.x + xGl.x + xGr.x)) { xBr = vBr = xGl = vGl = xGr = vGr = Vec3.Zero; om = Vec3.Zero; u = DirPar(gr, Dir(new Vec3(0, -0.12f, -1f))); SimSubModule.L("jiggle: reset after a numeric blow-up"); }
             sk.UpdateEntitialFramesFromLocalFrames();
             if (Environment.GetEnvironmentVariable("CIRITH_JIGLOG") == "2" && cV.Length > 0.3f && dbg++ < 80) SimSubModule.L($"tick dt={dt:0.0000} rawstep={(cw - cW).Length:0.0000} speedF={cV.Length:0.00} cA={cA.Length:0.0}");
