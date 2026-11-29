@@ -286,6 +286,21 @@ class P
                     Texture TexByName(string nme) => M.LoadedAssets.OfType<Texture>().First(t => t.Name == nme);
                     tmplMat.Guid = Guid.NewGuid(); tmplMat.Name = (Environment.GetEnvironmentVariable("CIRITH_TEXNAME") ?? "cirith_main_d").Replace("_d", "") + "_mat";
                     tmplMat.Textures[0] = new AssetDependence<Texture>(tmplTex.Guid); if (tmplMat.Textures.ContainsKey(1)) tmplMat.Textures[1] = new AssetDependence<Texture>(TexByName("plain_black").Guid); tmplMat.Textures[2] = new AssetDependence<Texture>(TexByName("flat_n").Guid); tmplMat.Textures[4] = new AssetDependence<Texture>(TexByName("default_specular").Guid);
+                    var normFile = Environment.GetEnvironmentVariable("CIRITH_NORM");
+                    if (!string.IsNullOrEmpty(normFile) && File.Exists(normFile))
+                    {   // real normal map (BC5, same container as the diffuse file): clone the flat_n texture asset and give it our pixels
+                        var nTex = TexByName("flat_n"); using (var nr = new BinaryReader(File.OpenRead(normFile)))
+                        {
+                            int nw = nr.ReadInt32(), nh = nr.ReadInt32(), nm = nr.ReadInt32(); var nMip = new byte[1][][]; nMip[0] = new byte[nm][]; for (int i = 0; i < nm; i++) nMip[0][i] = nr.ReadBytes(nr.ReadInt32());
+                            var oldNGuid = nTex.Guid; nTex.Guid = Guid.NewGuid(); nTex.Name = "cirith_main_n"; nTex.Width = (uint)nw; nTex.Height = (uint)nh; nTex.MipmapCount = (byte)nm; nTex.ArrayCount = 1; nTex.Source = ""; nTex.Format = TextureFormat.BC5;
+                            var nOld = nTex.TypelessDataSegments.First(); var npd = new TexturePixelData { RawImage = nMip, PrimaryRawImage = nMip[0][0] };
+                            var npl = new ExternalLoader<TexturePixelData>(npd); npl.OwnerGuid = nOld.OwnerGuid == oldNGuid ? nTex.Guid : nOld.OwnerGuid;
+                            var nu = npl.UserData; nu[TexturePixelData.KEY_WIDTH] = nw; nu[TexturePixelData.KEY_HEIGHT] = nh; nu[TexturePixelData.KEY_ARRAY] = 1; nu[TexturePixelData.KEY_MIPMAP] = nm; nu[TexturePixelData.KEY_FORMAT] = TextureFormat.BC5;
+                            typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).SetValue(npl, typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).GetValue(nOld)); typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).SetValue(npl, typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).GetValue(nOld));
+                            nTex.TypelessDataSegments[0] = npl; nTex.TexturePixels = npl; tmplMat.Textures[2] = new AssetDependence<Texture>(nTex.Guid); pk.Items.Add(nTex);
+                            Console.WriteLine($"normal map cirith_main_n {nw}x{nh} mips={nm}");
+                        }
+                    }
                     cirithMat = tmplMat.Guid; pk.Items.Add(tmplTex); pk.Items.Add(tmplMat);
                 }
             }
