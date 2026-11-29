@@ -30,7 +30,15 @@ function Set-CleanExit { if (Test-Path $ecfg) { (Get-Content $ecfg) -replace '^s
 Set-CleanExit
 # sim runs: no motion blur / depth of field in screenshots (the user's own engine_config.txt is restored afterwards)
 $origCfg = $null
-if (-not $Visible -and (Test-Path $ecfg)) { $origCfg = Get-Content $ecfg -Raw; (Get-Content $ecfg) -replace '^postfx_motion_blur\s*=\s*\d+','postfx_motion_blur = 0' -replace '^postfx_dof\s*=\s*\d+','postfx_dof = 0' -replace '^disable_sound\s*=\s*\d+','disable_sound = 1' | Set-Content $ecfg }
+# the sim edits engine_config.txt (sound off, no blur/dof). A pristine copy of the USER's file lives in engine_config.txt.cirith_user (refreshed only while the file does not look sim-edited) and is what gets restored,
+# so a crashed / killed run can never leave the user's game muted.
+$ubak = "$ecfg.cirith_user"
+if (-not $Visible -and (Test-Path $ecfg)) {
+  $cur = Get-Content $ecfg -Raw
+  if ($cur -notmatch '(?m)^disable_sound\s*=\s*1') { Set-Content $ubak $cur -NoNewline }
+  $origCfg = if (Test-Path $ubak) { Get-Content $ubak -Raw } else { $cur -replace '(?m)^disable_sound\s*=\s*1','disable_sound = 0' }
+  (Get-Content $ecfg) -replace '^postfx_motion_blur\s*=\s*\d+','postfx_motion_blur = 0' -replace '^postfx_dof\s*=\s*\d+','postfx_dof = 0' -replace '^disable_sound\s*=\s*\d+','disable_sound = 1' | Set-Content $ecfg
+}
 
 Add-Type @'
 using System; using System.Runtime.InteropServices;

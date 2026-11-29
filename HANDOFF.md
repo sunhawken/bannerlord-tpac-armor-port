@@ -214,3 +214,6 @@ SimSubModule.Launch now reads env `CIRITH_ARMY` (her side) and `CIRITH_ARMYE` (e
 
 ## 2026-11-29 (night 10): jiggle bugged out on death - fixed
 Ragdoll hung the breast/ponytail/glute spare bones on the hands/feet. Jiggle.Corpse() re-seats them on the body for dead agents (engine-sim repo, ENGINE_FINDINGS.md). Sim: ragdoll error 22-52 deg -> 0.0-0.1 deg. DLL is deployed to the game module (next launch picks it up). Not seen in the user's game; no screenshot of the corpse (lies in the grass).
+
+## 2026-11-29 (night 11): VR death check + the user's game was left MUTED by the sim
+Found engine_config.txt with disable_sound = 1 (and postfx_dof/motion_blur = 0): the sim's temporary edits had been captured as the "original" by a later run and restored, so the user's real game had no sound. Fixed: disable_sound = 0 now; run_engine_sim.ps1 keeps a pristine snapshot engine_config.txt.cirith_user (refreshed only while the file is not sim-edited) and restores from it; `sim.py down` restores too. NOTE postfx_dof = 0 / postfx_motion_blur = 0 are still in the user's file (probably also sim leftovers; the originals are unknown) - ask the user. Death fix (Jiggle.Corpse) verified in VR mode headless (`up --vr`, `vrsim on`, `kill`): 25-52 deg -> 0.1-0.2 deg.

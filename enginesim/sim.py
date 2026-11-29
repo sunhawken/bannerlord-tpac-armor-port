@@ -196,8 +196,20 @@ def cmd_hair(a):
     emit({'ok': bool(ims) and nb2 == nb, 'mode': mode, 'frames': len(ims), 'gif': gp, 'gif_mb': round(os.path.getsize(gp) / 1e6, 2) if ims else 0, 'numeric_blowups': nb2 - nb, 'graph': os.path.join(HERE, 'out', 'gifs', 'hair_%s_graph.png' % mode), 'stats': stats})
 
 
+def restore_user_config():
+    """put the user's engine_config.txt back (the sim switches sound off / blur+dof off while it runs); never leave the user's game muted"""
+    cfg = os.path.join(os.path.expanduser('~'), 'Documents', 'Mount and Blade II Bannerlord', 'Configs', 'engine_config.txt'); bak = cfg + '.cirith_user'
+    try:
+        if os.path.exists(bak): txt = open(bak).read()
+        elif os.path.exists(cfg): txt = re.sub(r'(?m)^disable_sound\s*=\s*1', 'disable_sound = 0', open(cfg).read())
+        else: return
+        txt = re.sub(r'(?m)^safely_exited\s*=\s*0', 'safely_exited = 1', txt); open(cfg, 'w').write(txt)
+    except Exception: pass
+
+
 def cmd_down(a):
     subprocess.run(['taskkill', '/F', '/IM', 'Bannerlord.exe'], capture_output=True); time.sleep(1)
+    restore_user_config()
     emit({'ok': not pids()})
 
 
