@@ -82,6 +82,7 @@ def skin_world(W, P):
 def kabsch(X, Y, w):
     ws = w.sum(); xm = (X * w[:, None]).sum(0) / ws; ym = (Y * w[:, None]).sum(0) / ws; H = ((X - xm) * w[:, None]).T @ (Y - ym)
     U, S, Vt = np.linalg.svd(H); d = np.sign(np.linalg.det(Vt.T @ U.T)); R = Vt.T @ np.diag([1, 1, d]) @ U.T; return R, ym - R @ xm
+NOOFF = {bn.index(x) for x in os.environ.get('FIT_NOOFF', '').split(',') if x in bn}
 t0 = time.time(); N = a.frames or n; errs = []
 for i in range(N):
     t = (i / fps) % dur; Mo = ro.skin_matrices(a.anim, t); Y = (orest[corr] if a.rest else Rig.skin(op, oj, ow, Mo)[corr] @ A.T * SC + TT)
@@ -93,7 +94,11 @@ for i in range(N):
             if len(vsel) < 12: continue
             cur = skin_world(W, P); contrib = wsel[:, None] * (np.einsum('ij,vj->vi', W[b], Pq[vsel, ksel]) + P[b])
             yadj = (Y[vsel] - (cur[vsel] - contrib)) / wsel[:, None]
-            R, p = kabsch(Pq[vsel, ksel], yadj, wsel ** 2); W[b], P[b] = R, p; fix_spare(W, P); derive_helpers(W, P)
+            if b in NOOFF:   # rotation-only about the FK position (no bone offset): the bone keeps the human skeleton's length, so the shin cannot stretch
+                pw_ = W[par[b]] if par[b] >= 0 else Rroot; pp_ = P[par[b]] if par[b] >= 0 else Wroot[:3, 3]; pfix = pp_ + pw_ @ T0[b]
+                Hm = (Pq[vsel, ksel] * (wsel ** 2)[:, None]).T @ (yadj - pfix); U_, S_, Vt_ = np.linalg.svd(Hm); d_ = np.sign(np.linalg.det(Vt_.T @ U_.T)); R = Vt_.T @ np.diag([1, 1, d_]) @ U_.T; W[b], P[b] = R, pfix; fix_spare(W, P); derive_helpers(W, P)
+            else:
+                R, p = kabsch(Pq[vsel, ksel], yadj, wsel ** 2); W[b], P[b] = R, p; fix_spare(W, P); derive_helpers(W, P)
         if i == 0: Vq = skin_world(W, P); eq = np.linalg.norm(Vq - Y, axis=1)[fitv]; print('   sweep', sw, 'rms %.2f cm p95 %.2f cm' % (np.sqrt((eq ** 2).mean()) * 100, np.percentile(eq, 95) * 100))
     # hands: the original's hand is one rigid piece, and the palm + fingers (100% on the hand bone, >5 cm from the wrist) have an exact target -> solve those bones exactly from just those vertices
     for hn in ('l_hand', 'r_hand'):
