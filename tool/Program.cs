@@ -57,7 +57,7 @@ class P
             return;
         }
         if (a[1] == "diag") { Diag(); return; }
-        if (a[1] == "tex") { foreach (var p in M.LoadedPackages) foreach (var t in p.Items.OfType<Texture>().Where(t => t.Name.Contains(a[2]))) Console.WriteLine($"{t.Name} pkg={p.File.Name} pixels={t.HasPixelData} fmt={t.Format} {t.Width}x{t.Height} guid={t.Guid}"); return; }
+        if (a[1] == "tex") { foreach (var p in M.LoadedPackages) foreach (var t in p.Items.OfType<Texture>().Where(t => t.Name.Contains(a[2]))) { Console.WriteLine($"{t.Name} pkg={p.File.Name} pixels={t.HasPixelData} fmt={t.Format} {t.Width}x{t.Height} guid={t.Guid}"); if (a.Length > 3 && a[3] == "png") { var tp = FallbackPng(t); if (tp != null) { File.WriteAllBytes(a[4], tp); Console.WriteLine("png -> " + a[4]); } else Console.WriteLine("no png (unsupported format or size mismatch)"); } } return; }
         if (a[1] == "seg") { foreach (var t in M.LoadedAssets.OfType<Texture>().Where(t => t.Name == a[2])) { Console.WriteLine(t.Name + " segs=" + t.TypelessDataSegments.Count + " mips=" + t.MipmapCount + " arr=" + t.ArrayCount); foreach (var ud in t.UnknownDependences) Console.WriteLine("  DEP " + ud.UnknownGuid1 + " " + ud.UnknownGuid2 + " " + ud.UnknownGuid3 + " -> " + M.GetAsset(ud.UnknownGuid1)?.Name + " | " + M.GetAsset(ud.UnknownGuid2)?.Name + " | " + M.GetAsset(ud.UnknownGuid3)?.Name); foreach (var g in t.TypelessDataSegments) { var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public; var ty = g.GetType(); Console.WriteLine("  " + ty.GetGenericArguments()[0].Name + " owner=" + g.OwnerGuid + " off=" + ty.BaseType.GetField("_offset", bf)?.GetValue(g) + " actual=" + ty.BaseType.GetField("_actualSize", bf)?.GetValue(g) + " stored=" + ty.BaseType.GetField("_storageSize", bf)?.GetValue(g) + " fmt=" + ty.BaseType.GetField("_storageFormat", bf)?.GetValue(g)); } } return; }
         if (a[1] == "cloth")
         {
@@ -299,6 +299,21 @@ class P
                             typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).SetValue(npl, typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).GetValue(nOld)); typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).SetValue(npl, typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).GetValue(nOld));
                             nTex.TypelessDataSegments[0] = npl; nTex.TexturePixels = npl; tmplMat.Textures[2] = new AssetDependence<Texture>(nTex.Guid); pk.Items.Add(nTex);
                             Console.WriteLine($"normal map cirith_main_n {nw}x{nh} mips={nm}");
+                        }
+                    }
+                    var specFile = Environment.GetEnvironmentVariable("CIRITH_SPEC");
+                    if (!string.IsNullOrEmpty(specFile) && File.Exists(specFile))
+                    {   // PBR specular map (DXT1, R=spec/metal G=gloss B=AO): clone the default_specular asset with our pixels
+                        var sTex = TexByName("default_specular"); using (var sr = new BinaryReader(File.OpenRead(specFile)))
+                        {
+                            int sw = sr.ReadInt32(), sh = sr.ReadInt32(), sm = sr.ReadInt32(); var sMip = new byte[1][][]; sMip[0] = new byte[sm][]; for (int i = 0; i < sm; i++) sMip[0][i] = sr.ReadBytes(sr.ReadInt32());
+                            var oldSGuid = sTex.Guid; sTex.Guid = Guid.NewGuid(); sTex.Name = "cirith_main_s"; sTex.Width = (uint)sw; sTex.Height = (uint)sh; sTex.MipmapCount = (byte)sm; sTex.ArrayCount = 1; sTex.Source = ""; sTex.Format = TextureFormat.DXT1;
+                            var sOld = sTex.TypelessDataSegments.First(); var spd = new TexturePixelData { RawImage = sMip, PrimaryRawImage = sMip[0][0] };
+                            var spl = new ExternalLoader<TexturePixelData>(spd); spl.OwnerGuid = sOld.OwnerGuid == oldSGuid ? sTex.Guid : sOld.OwnerGuid;
+                            var su = spl.UserData; su[TexturePixelData.KEY_WIDTH] = sw; su[TexturePixelData.KEY_HEIGHT] = sh; su[TexturePixelData.KEY_ARRAY] = 1; su[TexturePixelData.KEY_MIPMAP] = sm; su[TexturePixelData.KEY_FORMAT] = TextureFormat.DXT1;
+                            typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).SetValue(spl, typeof(AbstractExternalLoader).GetField("_unknownUlong", BFt).GetValue(sOld)); typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).SetValue(spl, typeof(AbstractExternalLoader).GetField("_unknownUint", BFt).GetValue(sOld));
+                            sTex.TypelessDataSegments[0] = spl; sTex.TexturePixels = spl; tmplMat.Textures[4] = new AssetDependence<Texture>(sTex.Guid); pk.Items.Add(sTex);
+                            Console.WriteLine($"specular map cirith_main_s {sw}x{sh} mips={sm}");
                         }
                     }
                     cirithMat = tmplMat.Guid; pk.Items.Add(tmplTex); pk.Items.Add(tmplMat);
