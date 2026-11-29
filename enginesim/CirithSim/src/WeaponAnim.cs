@@ -19,6 +19,16 @@ namespace CirithSim
     //   sprint            : hold the sprint key (default V) while moving forward -> her "charge / step forward" clip; x1.5 speed when the full outfit is worn.
     public class WeaponAnim
     {
+        public static bool WantSnap; public static string Snap;
+        public string DumpBones(Agent me)
+        {
+            var sk = me.AgentVisuals.GetSkeleton(); int n = sk.GetBoneCount(); int fr = clip == null ? -1 : (((int)phase) % clip.N + clip.N) % clip.N;
+            var sb = new System.Text.StringBuilder("fr " + fr + " weight " + weight.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) + " state " + Current + " n " + n + "\n");
+            for (int i = 0; i < n; i++) { var e = sk.GetBoneEntitialFrame((sbyte)i); Func<float, string> F = x => x.ToString("0.00000", System.Globalization.CultureInfo.InvariantCulture);
+                sb.Append(i + " " + F(e.origin.x) + " " + F(e.origin.y) + " " + F(e.origin.z) + " " + F(e.rotation.s.x) + " " + F(e.rotation.s.y) + " " + F(e.rotation.s.z) + " " + F(e.rotation.f.x) + " " + F(e.rotation.f.y) + " " + F(e.rotation.f.z) + " " + F(e.rotation.u.x) + " " + F(e.rotation.u.y) + " " + F(e.rotation.u.z) + "\n"); }
+            return sb.ToString();
+        }
+
         public const string Item = "cirith_sword", ItemVr = "cirith_sword_vr";
         public static string ItemId => CirithVR.Active ? ItemVr : Item;
         public static InputKey SprintKey = InputKey.M;      // sprint = Ctrl + M held (M is bound to nothing in the game's key list; Ctrl is no game key either). CIRITH_SPRINTKEY / CIRITH_SPRINTMOD=none|ctrl|shift|alt override
@@ -375,7 +385,7 @@ namespace CirithSim
             if (Environment.GetEnvironmentVariable("CIRITH_OFFLOG") == "1" && dbgN++ % 600 == 0) { var sb = new System.Text.StringBuilder("OFFLOG fr=" + fr + " "); foreach (int bi in new[] { 0, 14, 15, 16, 17, 19, 21, 22, 24, 26 }) { var cc = ent[bi]; var pp = sk.GetParentBoneIndex((sbyte)bi); var cl = pp >= 0 ? ent[pp].TransformToLocal(cc) : cc; sb.Append(bi + ":cur=" + V(cl.origin) + (clip.Off != null ? " off=" + V(new Vec3(clip.Off[fr][bi * 3], clip.Off[fr][bi * 3 + 1], clip.Off[fr][bi * 3 + 2])) : "") + " | "); } SimSubModule.L(sb.ToString()); }
             lastPoseValid = true;
             for (int i = 0; i < n; i++) sk.SetBoneLocalFrame((sbyte)i, loc[i]);
-            sk.UpdateEntitialFramesFromLocalFrames();
+            sk.UpdateEntitialFramesFromLocalFrames(); if (WantSnap) { WantSnap = false; Snap = DumpBones(me); }
         }
     }
 }

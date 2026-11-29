@@ -21,10 +21,14 @@ pos, jn, wg, uvs = [], [], [], []
 for nm, pi, d in gb.primitives():
     if nm.startswith('cirith_') and 'jnt' in d: pos.append(d['pos'].astype(float)); jn.append(d['jnt']); wg.append(d['wgt'].astype(float)); uvs.append(d['uv'].astype(float))
 pos = np.concatenate(pos); jn = np.concatenate(jn); wg = np.concatenate(wg); uvs = np.concatenate(uvs); NV = len(pos)
+pos_unangled = pos.copy()      # vertex <-> original correspondence is found on the UN-angled mesh (it IS the original); the fit itself uses the mesh the ENGINE draws (dump_slots rotates the arms ~19 deg: armangle.py)
+if os.environ.get('FIT_ANGLE', '1') == '1':
+    import armangle; armangle.install(gb, rb)
+    pos = np.concatenate([d['pos'].astype(float) for nm, pi, d in gb.primitives() if nm.startswith('cirith_') and 'jnt' in d]); print('fit uses the arm-angled (engine) mesh; max vertex move %.1f cm' % (np.linalg.norm(pos - pos_unangled, axis=1).max() * 100))
 d0 = [d for n, i, d in go.primitives() if i == 0][0]; op, oj, ow, ou = d0['pos'].astype(float), d0['jnt'], d0['wgt'].astype(float), d0['uv'].astype(float)
 SC = 0.0106567004; A = np.diag([-1, 1, -1.]); TT = np.array([-0.00018372, -0.09442586, 0.00995448])   # exact similarity original -> ours (max error 0.0006 mm over all vertices)
 Mo_rest = ro.skin_matrices(None); orest = Rig.skin(op, oj, ow, Mo_rest) @ A.T * SC + TT
-Mb_rest = rb.skin_matrices(None); brest = Rig.skin(pos, jn, wg, Mb_rest)
+Mb_rest = rb.skin_matrices(None); brest = Rig.skin(pos_unangled, jn, wg, Mb_rest)
 key = lambda u: (round(u[0], 5), round(u[1], 5)); buck = defaultdict(list)
 for i, u in enumerate(ou): buck[key(u)].append(i)
 corr = np.zeros(NV, int); cd = np.zeros(NV)

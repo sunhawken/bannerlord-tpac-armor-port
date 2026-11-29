@@ -117,6 +117,8 @@ namespace CirithSim
                         var dist = F(a, 0, 1.4f); var en = Enemies(me).OrderBy(x => (x.Position - me.Position).LengthSquared).FirstOrDefault(); if (en == null) { Out(id, false, "no enemy"); break; }
                         var f = Flat(me.LookDirection); var p = me.Position + f * dist; try { en.TeleportToPosition(p); } catch { } try { en.SetLookAgent(me); } catch { } Out(id, true, "brought " + en.Name + " to " + dist + " m in front"); break;
                     }
+                case "bones": WeaponAnim.Snap = null; WeaponAnim.WantSnap = true; Out(id, true, "snap requested"); break;
+                case "bonesw": File.WriteAllText(Path.Combine(shotDir, "bones.txt"), WeaponAnim.Snap ?? "none"); Out(id, WeaponAnim.Snap != null, (WeaponAnim.Snap ?? "none").Split((char)10)[0]); break;
                 case "freeze":
                     {
                         var n = 0; foreach (var en in Enemies(me).OrderBy(x => (x.Position - me.Position).LengthSquared).Take(a.Length > 0 ? (int)F(a, 0, 1) : 1)) { try { en.Controller = AgentControllerType.None; n++; } catch { } }
